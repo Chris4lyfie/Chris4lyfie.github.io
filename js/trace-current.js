@@ -6,7 +6,11 @@
 // length, so the tail is a few dash segments over a copy of the
 // route, each a little dimmer than the one ahead of it.
 //
-//   const c = TraceCurrent.create(layer, routePath);
+//   const c = TraceCurrent.create(layer, routePath, kind);
+//     kind 'main'   — the pulse into the sections: wider soft halo
+//                     around the head, brighter glow
+//     kind 'branch' — side currents: thinner and fainter, no glow
+//     (omitted)     — the standard current
 //   c.at(dist)   // head `dist` px along the route; past the end the
 //                // tail drains into it. Returns false once nothing shows.
 //   c.remove()
@@ -16,36 +20,41 @@ window.TraceCurrent = (function () {
   var SEG  = 34;                          // px per tail segment
   var FADE = [1, 0.62, 0.38, 0.2, 0.08];  // segment opacities, head first
 
-  function create(layer, route) {
+  function mk(layer, tag, cls, d) {
+    var n = document.createElementNS(NS, tag);
+    n.setAttribute('class', cls);
+    if (d) n.setAttribute('d', d);
+    n.style.opacity = 0;
+    layer.appendChild(n);
+    return n;
+  }
+
+  // Show the stretch [start, end] of the route on `p` (one dash, then a
+  // gap longer than the route), or hide it when empty.
+  function span(p, start, end, len, opacity) {
+    if (end <= start) { p.style.opacity = 0; return; }
+    p.setAttribute('stroke-dasharray', (end - start) + ' ' + (len * 2 + 1));
+    p.setAttribute('stroke-dashoffset', -start);
+    p.style.opacity = opacity;
+  }
+
+  function create(layer, route, kind) {
     var d   = route.getAttribute('d');
     var len = route.getTotalLength();
-    var tail = FADE.map(function (o) {
-      var p = document.createElementNS(NS, 'path');
-      p.setAttribute('d', d);
-      p.setAttribute('class', 'trace-lit');
-      p.style.opacity = 0;
-      layer.appendChild(p);
-      return { p: p, o: o };
-    });
-    var head = document.createElementNS(NS, 'circle');
-    head.setAttribute('r', 3.4);
-    head.setAttribute('class', 'trace-head');
-    head.style.opacity = 0;
-    layer.appendChild(head);
+    var mod = kind ? ' trace-lit--' + kind : '';
+    // The halo goes in first so the tail and head draw over it.
+    var halo = kind === 'main' ? mk(layer, 'path', 'trace-halo', d) : null;
+    var tail = FADE.map(function (o) { return { p: mk(layer, 'path', 'trace-lit' + mod, d), o: o }; });
+    var head = mk(layer, 'circle', 'trace-head' + (kind ? ' trace-head--' + kind : ''));
+    head.setAttribute('r', kind === 'main' ? 4.2 : kind === 'branch' ? 2.6 : 3.4);
 
     return {
       len: len,
       at: function (dist) {
         for (var k = 0; k < tail.length; k++) {
-          var t = tail[k];
-          var end = Math.min(dist - k * SEG, len);
-          var start = Math.max(dist - (k + 1) * SEG, 0);
-          if (end <= start) { t.p.style.opacity = 0; continue; }
-          // One dash from `start` to `end`, then a gap longer than the route.
-          t.p.setAttribute('stroke-dasharray', (end - start) + ' ' + (len * 2 + 1));
-          t.p.setAttribute('stroke-dashoffset', -start);
-          t.p.style.opacity = t.o;
+          span(tail[k].p, Math.max(dist - (k + 1) * SEG, 0), Math.min(dist - k * SEG, len), len, tail[k].o);
         }
+        if (halo) span(halo, Math.max(dist - 2 * SEG, 0), Math.min(dist, len), len, 1);
         if (dist >= 0 && dist <= len) {
           var pt = route.getPointAtLength(dist);
           head.setAttribute('cx', pt.x);
@@ -57,6 +66,7 @@ window.TraceCurrent = (function () {
         return dist < len + SEG * tail.length;
       },
       remove: function () {
+        if (halo) halo.remove();
         tail.forEach(function (t) { t.p.remove(); });
         head.remove();
       },

@@ -1366,6 +1366,33 @@ html.dark .progress-bar-fill::after {
   filter: drop-shadow(0 0 3px var(--signal-400));
 }
 
+/* The main pulse into the sections stands out: a soft wide halo
+   around its head (a plain wide stroke, no filter) and a stronger
+   glow. Side currents are thinner and fainter, with no glow. */
+.trace-halo {
+  fill: none;
+  stroke: var(--signal-400);
+  stroke-opacity: 0.3;
+  stroke-width: 12;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.trace-head--main {
+  filter: drop-shadow(0 0 4px var(--signal-400)) drop-shadow(0 0 10px var(--signal-500));
+}
+
+.trace-lit--branch {
+  stroke-width: 3;
+  stroke-opacity: 0.75;
+}
+
+.trace-head--branch {
+  fill: var(--signal-400);
+  stroke: none;
+  filter: none;
+}
+
 /* The portrait doubles as the circuit's power source — clicking it
    fires a manual pulse (see the pulse driver in main.js). */
 .pulse-clickable {
@@ -1517,7 +1544,7 @@ html.dark .progress-bar-fill::after {
 }
 
 /* A pulse dropping through an off-page via: flash + ripple. */
-.trace-via--link.is-hit { animation: via-hit 0.7s ease-out; }
+.trace-via.is-hit { animation: via-hit 0.7s ease-out; }
 
 @keyframes via-hit {
   0%, 30% { fill: var(--signal-400); }
@@ -1540,7 +1567,7 @@ html.dark .progress-bar-fill::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .trace-ripple, .trace-via--link.is-hit { animation: none; }
+  .trace-ripple, .trace-via.is-hit { animation: none; }
 }
 
 /* ==============================================
