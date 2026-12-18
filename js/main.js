@@ -200,9 +200,6 @@
   const BUS    = 10; // companion trace offset, left of the trunk
   const SPUR   = 14; // 45-degree leg of a spur leaving the trunk
 
-  // Preview switch while choosing a density: ?traces=more. Temporary.
-  const DENSITY = /[?&]traces=more\b/.test(location.search) ? 'more' : 'few';
-
   // Side traces the main pulse feeds. Each: { route, offset, end }, where
   // `offset` is how far along the main route the branch splits off, so
   // its current starts exactly as the main pulse passes. Rebuilt with
@@ -303,16 +300,24 @@
     // Spurs: short traces leaving the trunk at 45 degrees into the gutter,
     // ending in a via. Only where the gutter has room, and never into a
     // part on the trunk (`partY`) or past the end of the run.
+    // Spurs alternate between two lane depths (where the gutter is wide
+    // enough for the deeper one) so they fan out instead of repeating.
+    const deepFits = trunkX + 2 * SPUR + 4 <= homeSec.contentLeft - 14;
     const spursFit = trunkX + SPUR + 4 <= homeSec.contentLeft - 14;
+    let laneFlip = 0;
     const runTo = (y2, fracs = [], partY = null) => {
       const y1 = cursorY;
+      let freeFrom = y1; // spurs in one run never overlap
       for (const f of spursFit ? fracs : []) {
         const ys = Math.round(y1 + (y2 - y1) * f);
+        if (ys < freeFrom + 24) continue;
+        const leg = deepFits && laneFlip++ % 2 ? 2 * SPUR : SPUR;
         const stop = partY !== null && partY > ys ? partY - 24 : y2;
-        const len = Math.min(220, stop - 30 - ys - SPUR);
+        const len = Math.min(200, stop - 30 - ys - leg);
         if (len >= 40) {
-          spurs.push({ d: `M ${trunkX} ${ys} L ${trunkX + SPUR} ${ys + SPUR} V ${ys + SPUR + len}`,
+          spurs.push({ d: `M ${trunkX} ${ys} L ${trunkX + leg} ${ys + leg} V ${ys + leg + len}`,
                        at: `${chain.join(' ')} M ${trunkX} ${y1} V ${ys}` });
+          freeFrom = ys + leg + len;
         }
       }
       const d = `M ${trunkX} ${cursorY} V ${y2}`;
@@ -332,19 +337,18 @@
     const fkB = homeSec.bottom - 24; // Home -> Experience gap
     const fkC = projectsTop - 36;    // Experience -> Projects gap
 
-    const more = DENSITY === 'more';
     const partR1 = fkB - p1.y > 160 ? (p1.y + fkB) / 2 : null; // where drawBoard puts R1 / C2
     const partC2 = fkC - p2.y > 160 ? (p2.y + fkC) / 2 : null;
 
     runTo(p1.y - FORK);
     const routeU1 = `${chain.join(' ')} L ${armX0} ${p1.y} H ${p1.x}`;
     tapAt(p1.y, `M ${armX0} ${p1.y} H ${p1.x}`);
-    runTo(fkB - FORK, more ? [0.12, 0.78] : [0.15], partR1);
+    runTo(fkB - FORK, [0.06, 0.3, 0.68, 0.88], partR1);
     tapAt(fkB, null, 'fkB');
     runTo(p2.y - FORK);
     const routeU2 = `${chain.join(' ')} L ${armX0} ${p2.y} H ${p2.x}`;
     tapAt(p2.y, `M ${armX0} ${p2.y} H ${p2.x}`);
-    runTo(fkC - FORK, more ? [0.1, 0.62, 0.85] : [0.15, 0.78], partC2);
+    runTo(fkC - FORK, [0.04, 0.2, 0.36, 0.6, 0.76, 0.9], partC2);
     tapAt(fkC, null, 'fkC');
     runTo(projectsTop);
 
@@ -380,16 +384,18 @@
       const lead = `M ${p0.x} ${p0.y} V ${crossY + c}`;
       const top = `L ${p0.x + c} ${crossY} H ${xR - c} L ${xR} ${crossY + c}`;
       spurs.push({ d: `M ${p0.x} ${crossY + c} ${top} V ${yEnd}`, at: lead });
-      if (more && xR + SPUR + 8 <= container.clientWidth) {
-        for (const f of [0.35, 0.7]) {
+      if (xR + SPUR + 8 <= container.clientWidth) {
+        for (const f of [0.22, 0.5, 0.78]) {
           const ys = Math.round(crossY + c + (yEnd - crossY - c) * f);
-          spurs.push({ d: `M ${xR} ${ys} L ${xR + SPUR} ${ys + SPUR} V ${ys + SPUR + 150}`,
+          spurs.push({ d: `M ${xR} ${ys} L ${xR + SPUR} ${ys + SPUR} V ${ys + SPUR + 110}`,
                        at: `${lead} ${top} V ${ys}` });
         }
       }
     }
 
-    return { crossY, fkB, fkC, u1y: p1.y, u2y: p2.y, spurs, apex };
+    const expSec = secs.find(s => s.id === 'experience');
+    return { crossY, fkB, fkC, u1y: p1.y, u2y: p2.y, spurs, apex,
+             xR: xR - homeSec.contentRight >= 14 ? xR : null, expRight: expSec.contentRight };
   }
 
   // ---- Board furniture and links ------------------------------------
@@ -479,7 +485,7 @@
   }
 
   /** Home -> Experience gap: the RESUME link, ending right of the View Resume button. */
-  function drawResumeBand(frag, y, at) {
+  function drawResumeBand(frag, y, at, g) {
     const x0 = trunkX + FORK;
     const W = container.clientWidth;
     const btn = document.querySelector('.home-cta-secondary');
@@ -487,10 +493,32 @@
     rx = Math.min(rx, W - 24 - LINK_VIA_R - 6 - flagWidth(LINK_PAGES.resume.label));
     frag.appendChild(netLine(`M ${x0} ${y} H ${rx - LINK_VIA_R}`, false));
     branches.push({ route: offPage(frag, 'resume', rx, y, `M ${x0} ${y} H ${rx}`), at, link: 'resume' });
-    // Busier preview: one spur off the RESUME trace into Home's bottom padding.
-    if (DENSITY === 'more' && rx - x0 > 420) {
+    // A spur off the RESUME trace into Home's bottom padding.
+    let freeX = x0;
+    if (rx - x0 > 420) {
       const sx = Math.round(x0 + (rx - x0) * 0.45);
       drawSpur(frag, `M ${sx} ${y} L ${sx + SPUR} ${y + SPUR} H ${sx + SPUR + 200}`, `${at} H ${sx}`);
+      freeX = sx + SPUR + 200;
+    }
+    // Experience right margin: leaves the RESUME trace, runs under its
+    // flag into the right margin, then down beside the timeline into a
+    // via, with spurs toward the page edge.
+    const xR = g.xR !== null ? Math.max(g.xR, g.expRight + 22) : null;
+    const yEnd = g.fkC - 90;
+    const sx = Math.max(freeX + 30, rx - 260);
+    if (xR !== null && sx < rx - 30 && yEnd - y > 400) {
+      const L2 = 2 * SPUR;
+      const head = `M ${sx} ${y} L ${sx + SPUR} ${y + SPUR} H ${xR - SPUR} L ${xR} ${y + L2}`;
+      const atR = `${at} H ${sx}`;
+      drawSpur(frag, `${head} V ${yEnd}`, atR);
+      if (xR + SPUR + 8 <= W) {
+        const span = yEnd - y - L2;
+        for (const f of [0.15, 0.38, 0.62, 0.85]) {
+          const ys = Math.round(y + L2 + span * f);
+          drawSpur(frag, `M ${xR} ${ys} L ${xR + SPUR} ${ys + SPUR} V ${ys + SPUR + 120}`,
+                   `${atR} L ${sx + SPUR} ${y + SPUR} H ${xR - SPUR} L ${xR} ${y + L2} V ${ys}`);
+        }
+      }
     }
   }
 
@@ -549,7 +577,7 @@
     const frag = document.createDocumentFragment();
     drawBoard(frag, g);
     for (const sp of g.spurs) drawSpur(frag, sp.d, sp.at);
-    drawResumeBand(frag, g.fkB, g.apex.fkB);
+    drawResumeBand(frag, g.fkB, g.apex.fkB, g);
     drawProjectsBand(frag, g.fkC, g.apex.fkC);
     buildGround(frag);
     netGroup.appendChild(frag);

@@ -14,8 +14,6 @@
   var NS  = 'http://www.w3.org/2000/svg';
   var BUS  = 10; // companion trace offset, left of the trunk
   var SPUR = 14; // 45-degree leg of a spur leaving the trunk
-  // Preview switch while choosing a density: ?traces=more. Temporary.
-  var MORE = /[?&]traces=more\b/.test(location.search);
 
   // ---- Theme wiring -------------------------------------------------
   // Each subpage gets its own PWR/RST panel, injected into its nav.
@@ -159,20 +157,23 @@
 
     // Spurs: short traces leaving the trunk into the gutter, each ending
     // in a via, spaced down the page and kept clear of the parts.
+    // Spurs alternate between two lane depths where the gutter allows.
     if (trunkX + SPUR + 4 <= contentLeft - 14) {
-      var gap = MORE ? 420 : 700;
+      var deep = trunkX + 2 * SPUR + 4 <= contentLeft - 14;
+      var gap = 300;
       var count = Math.floor((endY - startY) / gap);
       for (var k = 0; k < count; k++) {
         var ys = Math.round(startY + gap * (k + 0.35));
-        var len = 160;
+        var leg = deep && k % 2 ? 2 * SPUR : SPUR;
+        var len = 130;
         var clear = true;
         for (var m = 0; m < partYs.length; m++) {
-          if (partYs[m] > ys - 30 && partYs[m] < ys + SPUR + len + 30) clear = false;
+          if (partYs[m] > ys - 30 && partYs[m] < ys + leg + len + 30) clear = false;
         }
-        if (!clear || ys + SPUR + len > endY - 40) continue;
-        var sp = el('path', { d: 'M ' + trunkX + ' ' + ys + ' L ' + (trunkX + SPUR) + ' ' + (ys + SPUR) + ' V ' + (ys + SPUR + len),
+        if (!clear || ys + leg + len > endY - 40) continue;
+        var sp = el('path', { d: 'M ' + trunkX + ' ' + ys + ' L ' + (trunkX + leg) + ' ' + (ys + leg) + ' V ' + (ys + leg + len),
                               'class': 'trace-net-line trace-net-line--black' });
-        var via = el('circle', { cx: trunkX + SPUR, cy: ys + SPUR + len, r: 3.6, 'class': 'trace-via' });
+        var via = el('circle', { cx: trunkX + leg, cy: ys + leg + len, r: 3.6, 'class': 'trace-via' });
         svg.appendChild(sp);
         svg.appendChild(via);
         spurs.push({ path: sp, via: via, offset: ys - startY });
