@@ -255,7 +255,9 @@
     const u3 = document.querySelector('#projects .section-tag');
     if (!battery || !u1 || !u2 || !u3) return null;
 
-    const p0 = centerOf(battery);
+    // The lead leaves from the top edge of the "+" terminal, so the
+    // trace meets the badge instead of being drawn across it.
+    const p0 = { x: centerOf(battery).x, y: absPos(battery).y };
     const tagPoint = (el) => {
       const p = absPos(el);
       return { x: p.x - 12, y: Math.round(p.y + el.offsetHeight / 2) }; // pad sits just left of the tag
@@ -515,7 +517,35 @@
     span.addEventListener('animationend', () => span.classList.remove('tag-pulse-wave'), { once: true });
   }
 
+  // Charge gauge around the portrait: ticks fill between automatic
+  // pulses and empty when one leaves. Gaps where the "+" lead (upper
+  // left) and the ground lead (lower right) cross the ring.
+  const ring  = document.getElementById('chargeRing');
+  const ticks = [];
+  if (ring) {
+    const N = 48;
+    for (let i = 0; i < N; i++) {
+      const deg = 270 + (i / N) * 360; // from 12 o'clock, clockwise (SVG y points down)
+      const a = deg % 360;
+      if ((a > 212 && a < 248) || (a > 32 && a < 68)) continue;
+      const cos = Math.cos(deg * Math.PI / 180), sin = Math.sin(deg * Math.PI / 180);
+      ticks.push(svgEl('line', { x1: cos * 111, y1: sin * 111, x2: cos * 121, y2: sin * 121, class: 'charge-tick' }));
+    }
+    ring.append(...ticks);
+    if (reduceMotion) ticks.forEach(t => t.classList.add('is-on'));
+  }
+  let lastFire = 0, litTicks = -1;
+
+  function drawCharge(now) {
+    const f = Math.max(0, Math.min(1, (now - lastFire) / Math.max(1, nextAutoAt - lastFire)));
+    const n = Math.round(f * ticks.length);
+    if (n === litTicks) return;
+    litTicks = n;
+    ticks.forEach((t, i) => t.classList.toggle('is-on', i < n));
+  }
+
   function spawnPulse(t0) {
+    lastFire = t0;
     if (!pulseRoutes || livePulses.length >= MAX_PULSES || !refPath.getTotalLength()) return;
     livePulses.push({
       t0,
@@ -525,11 +555,15 @@
   }
 
   function pulseTick(now) {
+    // The supply keeps its rhythm even where the traces are hidden
+    // (narrow screens), so the charge ring still fills and fires.
+    if (now >= nextAutoAt) {
+      const len = refPath.getTotalLength();
+      nextAutoAt = now + ((len ? len / PULSE_SPEED : 4) + PULSE_REST) * 1000;
+      spawnPulse(now);
+    }
+    drawCharge(now);
     if (pulseRoutes) {
-      if (now >= nextAutoAt) {
-        spawnPulse(now);
-        nextAutoAt = now + (refPath.getTotalLength() / PULSE_SPEED + PULSE_REST) * 1000;
-      }
       for (let i = livePulses.length - 1; i >= 0; i--) {
         const p = livePulses[i];
         const dist = ((now - p.t0) / 1000) * PULSE_SPEED;

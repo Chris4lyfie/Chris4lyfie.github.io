@@ -187,16 +187,17 @@
                   <span class="battery-terminal battery-terminal--plus" id="batteryPositive" aria-hidden="true">+</span>
                   <span class="battery-terminal battery-terminal--minus" aria-hidden="true">&minus;</span>
                   <span class="pulse-hint" aria-hidden="true"><span class="pulse-hint-dot"></span>PULSE</span>
+                  <!-- Charge gauge: ticks filled by the pulse driver in main.js -->
+                  <svg class="charge-ring" id="chargeRing" viewBox="-125 -125 250 250" aria-hidden="true"></svg>
                 </div>
                 <div class="home-masthead-text">
                   <h1 class="home-greeting">Hi, I'm Christian!</h1>
-                  <p class="profile-title">Computer Engineer</p>
-                  <div class="profile-location">
-                    <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                      <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
-                    </svg>
-                    San Jose, California
-                  </div>
+                  <dl class="datasheet">
+                    <div class="datasheet-head"><span>CV-2026</span><span>DATASHEET</span></div>
+                    <div class="datasheet-row"><dt>PART</dt><dd>Computer Engineer, B.S. SJSU '26</dd></div>
+                    <div class="datasheet-row"><dt>FUNCTION</dt><dd>Systems Engineering &middot; Homelab &middot; Embedded</dd></div>
+                    <div class="datasheet-row"><dt>LOCATION</dt><dd>San Jose, CA</dd></div>
+                  </dl>
                 </div>
               </div>
               <p class="home-description">

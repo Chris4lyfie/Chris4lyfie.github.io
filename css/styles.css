@@ -657,33 +657,80 @@ html.dark #projects .trace-icon { color: var(--stone-50); }
 
 .home-masthead-text { min-width: 0; }
 
+/* Charge gauge around the portrait: ticks fill copper as the supply
+   charges between pulses and empty when one leaves (driven from the
+   pulse loop in main.js). Gaps where the terminals and their leads
+   cross the ring. */
+.charge-ring {
+  position: absolute;
+  inset: -30px;
+  width: calc(100% + 60px);
+  height: calc(100% + 60px);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.charge-tick {
+  stroke: var(--stone-200);
+  stroke-width: 3;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  transition: stroke 0.15s ease;
+}
+
+.charge-tick.is-on { stroke: var(--signal-500); }
+
+/* Datasheet: a part-spec table beside the name. */
+.datasheet {
+  margin: 0.9rem 0 0;
+  max-width: 460px;
+  border: 1.5px solid var(--stone-950);
+  border-radius: 4px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.74rem;
+  overflow: hidden;
+}
+
+.datasheet-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.45rem 0.8rem;
+  background: var(--stone-950);
+  color: var(--page-bg);
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+
+.datasheet-head span + span { color: var(--signal-400); }
+
+.datasheet-row {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  border-top: 1px solid var(--stone-200);
+}
+
+.datasheet-head + .datasheet-row { border-top: none; }
+
+.datasheet dt,
+.datasheet dd {
+  margin: 0;
+  padding: 0.45rem 0.8rem;
+}
+
+.datasheet dt {
+  color: var(--stone-500);
+  letter-spacing: 1px;
+  border-right: 1px solid var(--stone-200);
+}
+
+.datasheet dd { color: var(--stone-950); }
+
 .home-greeting {
   font-size: 3rem;
   font-weight: 700;
   color: var(--stone-950);
   letter-spacing: -0.5px;
   line-height: 1.15;
-}
-
-.profile-title {
-  font-size: 0.95rem;
-  color: var(--stone-600);
-  margin-top: 0.35rem;
-}
-
-.profile-location {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-top: 0.3rem;
-  color: var(--stone-500);
-  font-size: 0.85rem;
-}
-
-.profile-location svg {
-  width: 14px;
-  height: 14px;
-  fill: currentColor;
 }
 
 .home-description {
