@@ -1993,17 +1993,60 @@ html.theme-fade *::after {
 /* Keep each block at its natural height; a tall panel scrolls instead of overlapping */
 .proj-detail > * { flex-shrink: 0; }
 
+/* "View project": a pad, a trace and an off-page flag carrying
+   the card's J-number, in the same language as the section traces. */
 .proj-detail-link {
   align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
   margin: -0.25rem 0 1.25rem;
+  padding: 0.35rem 0;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.85rem;
+  font-size: 0.78rem;
   font-weight: 600;
-  color: var(--copper-band);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
   text-decoration: none;
+  color: var(--stone-300);
 }
-
-.proj-detail-link:hover { text-decoration: underline; }
+.proj-detail-link .pad {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid var(--signal-500);
+  transition: background 0.25s, box-shadow 0.25s;
+}
+.proj-detail-link .trace {
+  position: relative;
+  width: 34px;
+  height: 2px;
+  margin-right: 0.6rem;
+  overflow: hidden;
+  background: var(--stone-700);
+  transition: width 0.3s;
+}
+.proj-detail-link .trace::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--signal-500);
+  transform: translateX(-100%);
+  transition: transform 0.35s ease;
+}
+.proj-detail-link .flag {
+  padding: 0.4rem 1.1rem 0.4rem 0.7rem;
+  background: var(--stone-800);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%);
+  transition: background 0.25s, color 0.25s;
+}
+.proj-detail-link .ref { color: var(--signal-500); margin-right: 0.55rem; transition: color 0.25s; }
+.proj-detail-link:is(:hover, :focus-visible) .pad { background: var(--signal-500); box-shadow: 0 0 8px var(--signal-400); }
+.proj-detail-link:is(:hover, :focus-visible) .trace { width: 46px; }
+.proj-detail-link:is(:hover, :focus-visible) .trace::after { transform: translateX(0); }
+/* #18181b: dark text on copper in both themes (--stone-950 flips in dark mode) */
+.proj-detail-link:is(:hover, :focus-visible) .flag { background: var(--signal-500); color: #18181b; }
+.proj-detail-link:is(:hover, :focus-visible) .ref { color: #18181b; }
 
 .proj-detail-tag {
   display: inline-block;
