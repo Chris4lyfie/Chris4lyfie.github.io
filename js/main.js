@@ -1,6 +1,6 @@
 // =============================================================
 // PORTFOLIO — main.js
-// Handles: boot sequence, iframe content loading, navigation
+// Handles: boot sequence, PCB trace layer, navigation
 //          state, sidebar toggle, timeline animation, skill bar
 //          animation, image parallax, and the project coverflow
 //          carousel.
@@ -16,6 +16,11 @@
 (function () {
   const screen = document.getElementById('bootScreen');
   if (!screen) return; // Guard: only run on pages that include the overlay
+
+  // Once per tab session: replaying it on every return to the homepage
+  // also blocked Back from restoring the scroll position. RST clears the flag.
+  if (document.documentElement.classList.contains('booted')) { screen.remove(); return; }
+  try { sessionStorage.setItem('booted', '1'); } catch (e) {}
 
   const log    = document.getElementById('bootLog');
   const hint   = screen.querySelector('.boot-hint');
@@ -36,10 +41,14 @@
   ];
 
   function finish() {
+    if (screen.classList.contains('boot-done')) return; // skip + timer both call this
     document.documentElement.classList.remove('boot-lock');
     screen.classList.add('boot-done');
     document.removeEventListener('keydown', finish);
     screen.removeEventListener('click', finish);
+    // The scroll lock swallowed the browser's jump to #section links from the subpages — redo it now.
+    const target = location.hash && document.getElementById(location.hash.slice(1));
+    if (target) target.scrollIntoView();
     setTimeout(() => screen.remove(), 650);
   }
 
@@ -529,7 +538,7 @@
     const label = svgEl('text', { x: fx + 6, y: y + 3.4, class: 'offpage-label' });
     label.textContent = page.label;
     g.appendChild(label);
-    g.addEventListener('click', () => loadExternalContent(page.url));
+    g.addEventListener('click', () => { location.href = page.url; });
     g.addEventListener('mouseenter', () => sendLinkPulse(key));
     const route = svgEl('path', { d: routeD, class: 'trace-route' });
     frag.appendChild(route);
@@ -1011,7 +1020,7 @@
   }
 
   // Real links to other pages send a pulse to their off-page via.
-  document.querySelectorAll('a[onclick*="resume.html"]').forEach((a) => {
+  document.querySelectorAll('a[href="resume.html"]').forEach((a) => {
     a.addEventListener('mouseenter', () => sendLinkPulse('resume'));
   });
   const CARD_LINKS = ['argus', 'qxq', 'homelab']; // carousel order
@@ -1059,139 +1068,25 @@ updateScrollFx();
 
 
 // =============================================================
-// IFRAME CONTENT SWITCHER
-// Replaces the portfolio sections with an iframe showing
-// resume.html or a project page, and restores them on back.
+// MOBILE MENU
 // =============================================================
-
-/**
- * Load an external HTML page into the content iframe,
- * hiding the portfolio sections and showing the back button.
- * @param {string} url - Relative URL to load (e.g. 'resume.html')
- */
-function loadExternalContent(url) {
-  const portfolioSections = document.getElementById('portfolioSections');
-  const externalContent   = document.getElementById('externalContent');
-  const contentFrame      = document.getElementById('contentFrame');
-  const backButton        = document.getElementById('backButton');
-  const downloadResumeBtn = document.getElementById('downloadResumeBtn');
-  const mainContent       = document.querySelector('.main-content');
-
-  // Swap visibility
-  portfolioSections.classList.add('hidden');
-  externalContent.classList.add('active');
-  backButton.classList.add('active');
-  mainContent.classList.add('viewing-external');
-
-  // Reset any height set for the previous page — the subpage's
-  // min-height:100vh tracks the frame, so a stale tall frame would
-  // ratchet every following page to the tallest one ever viewed.
-  contentFrame.style.height = '';
-  contentFrame.src = url;
-
-  // Clear existing active nav state
-  document.querySelectorAll('.nav-link').forEach(link => link.classList.remove('active'));
-
-  if (url.includes('resume.html')) {
-    // Resume view: highlight Resume nav link, show download button
-    document.querySelectorAll('a[onclick*="resume.html"]').forEach(link => link.classList.add('active'));
-
-    backButton.innerHTML = `
-      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-        <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/>
-      </svg>
-      Back to Portfolio
-    `;
-    backButton.setAttribute('data-return-section', 'home');
-    downloadResumeBtn.classList.add('active');
-
-  } else if (url.includes('projects/')) {
-    // Project page view: highlight Projects nav link, hide download button
-    document.querySelectorAll('a[href="#projects"]').forEach(link => link.classList.add('active'));
-
-    backButton.innerHTML = `
-      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-        <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/>
-      </svg>
-      Return to Projects
-    `;
-    backButton.setAttribute('data-return-section', 'projects');
-    downloadResumeBtn.classList.remove('active');
-  }
-
-  window.scrollTo(0, 0);
-
-  // Close mobile nav when navigating
-  if (window.innerWidth <= 768) {
-    document.getElementById('mobileNav').classList.remove('active');
-  }
-}
-
-/**
- * Dismiss the iframe view and return to the portfolio,
- * scrolling to the section the user came from.
- */
-function goBackToPortfolio() {
-  const portfolioSections = document.getElementById('portfolioSections');
-  const externalContent   = document.getElementById('externalContent');
-  const contentFrame      = document.getElementById('contentFrame');
-  const backButton        = document.getElementById('backButton');
-  const downloadResumeBtn = document.getElementById('downloadResumeBtn');
-  const mainContent       = document.querySelector('.main-content');
-
-  const returnSection = backButton.getAttribute('data-return-section') || 'home';
-
-  // Restore portfolio view
-  portfolioSections.classList.remove('hidden');
-  externalContent.classList.remove('active');
-  backButton.classList.remove('active');
-  downloadResumeBtn.classList.remove('active');
-  mainContent.classList.remove('viewing-external');
-
-  // Clear iframe src to stop any ongoing load
-  contentFrame.src = '';
-
-  // Scroll to the originating section after the DOM has re-painted
-  setTimeout(() => {
-    const target = document.getElementById(returnSection);
-    if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } else {
-      window.scrollTo(0, 0);
-    }
-  }, 100);
-}
 
 /** Toggle the mobile nav panel open/closed. */
 function toggleSidebar() {
   document.getElementById('mobileNav').classList.toggle('active');
 }
 
-/**
- * Brand link in the top nav: acts as "return to portfolio + scroll home"
- * while an external page is open, otherwise behaves as a normal #home anchor.
- */
-function handleBrandClick(event) {
-  if (document.getElementById('externalContent').classList.contains('active')) {
-    event.preventDefault();
-    goBackToPortfolio();
-  }
-}
-
 
 // =============================================================
 // ACTIVE NAV LINK ON SCROLL
 // Highlights the nav link that corresponds to the section
-// currently in view. Skipped when iframe content is active.
+// currently in view.
 // =============================================================
 
 const sections = document.querySelectorAll('.content-section');
 const navLinks = document.querySelectorAll('.nav-link');
 
 window.addEventListener('scroll', () => {
-  // Don't update nav when an iframe page is open
-  if (document.getElementById('externalContent').classList.contains('active')) return;
-
   let current = '';
   const scrollPosition = pageYOffset + 200;
 
@@ -1235,34 +1130,10 @@ document.addEventListener('click', (e) => {
   }
 });
 
-// Close mobile nav and handle back-navigation when clicking nav links
+// Close the mobile nav when a nav link is clicked
 navLinks.forEach(link => {
-  link.addEventListener('click', (e) => {
-    // Inline onclick links (Resume, home CTA) are handled by their own handler
-    if (link.getAttribute('onclick') && link.getAttribute('onclick').includes('loadExternalContent')) {
-      if (window.innerWidth <= 768) {
-        document.getElementById('mobileNav').classList.remove('active');
-      }
-      return;
-    }
-
-    // If an iframe page is open, clicking a nav link returns to portfolio first
-    if (document.getElementById('externalContent').classList.contains('active')) {
-      e.preventDefault();
-      const href          = link.getAttribute('href');
-      const targetSection = href ? href.substring(1) : 'home';
-
-      goBackToPortfolio();
-
-      setTimeout(() => {
-        const section = document.getElementById(targetSection);
-        if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 200);
-    }
-
-    if (window.innerWidth <= 768) {
-      document.getElementById('mobileNav').classList.remove('active');
-    }
+  link.addEventListener('click', () => {
+    document.getElementById('mobileNav').classList.remove('active');
   });
 });
 
@@ -1452,7 +1323,7 @@ document.querySelectorAll('.skill-category').forEach(cat => skillObserver.observ
       } else {
         // Active card clicked: navigate to project page if available
         const url = PROJECT_URLS[i];
-        if (url) loadExternalContent(url);
+        if (url) location.href = url;
       }
     });
   });
@@ -1460,6 +1331,11 @@ document.querySelectorAll('.skill-category').forEach(cat => skillObserver.observ
   // Pause auto-advance while hovering the carousel
   scene.addEventListener('mouseenter', stopAuto);
   scene.addEventListener('mouseleave', startAuto);
+
+  // ...and while keyboard focus is inside, so the focused "View project" link can't rotate away
+  const layout = scene.closest('.proj-layout') || scene;
+  layout.addEventListener('focusin', stopAuto);
+  layout.addEventListener('focusout', (e) => { if (!layout.contains(e.relatedTarget)) startAuto(); });
 
   // Initialize once fonts/images are loaded so flankX() is accurate
   window.addEventListener('load', () => {
@@ -1478,26 +1354,12 @@ document.querySelectorAll('.skill-category').forEach(cat => skillObserver.observ
 
 
 // =============================================================
-// IFRAME AUTO-RESIZE
-// Listens for postMessage height reports from pages loaded
-// in the content iframe and resizes the frame to fit.
-// =============================================================
-window.addEventListener('message', (e) => {
-  if (e.data && e.data.type === 'iframeHeight') {
-    const frame = document.getElementById('contentFrame');
-    if (frame) frame.style.height = e.data.height + 'px';
-  }
-});
-
-
-// =============================================================
 // POWER TOGGLE (theme)
 // The nav's power button toggles html.dark, which flips the whole
 // stone color ramp in CSS — a real theme swap, NOT a filter
 // inversion, so images are never altered. A transient .theme-fade
-// class makes the swap ease instead of hard-cutting. The theme is
-// mirrored into the content iframe (same-origin) so external pages
-// like the resume follow along. Persisted per browser.
+// class makes the swap ease instead of hard-cutting. Persisted per
+// browser; every page applies the saved theme in its <head>.
 // =============================================================
 (function () {
   const btn = document.getElementById('powerToggle');
@@ -1506,42 +1368,21 @@ window.addEventListener('message', (e) => {
   const KEY  = 'siteTheme';
   const root = document.documentElement;
 
-  function syncFrame() {
-    const frame = document.getElementById('contentFrame');
-    if (!frame) return;
-    const dark = root.classList.contains('dark');
-    try {
-      if (frame.contentDocument) {
-        frame.contentDocument.documentElement.classList.toggle('dark', dark);
-      }
-    } catch (e) { /* cross-origin frame — postMessage below covers it */ }
-    try {
-      if (frame.contentWindow) {
-        frame.contentWindow.postMessage({ type: 'siteTheme', dark }, '*');
-      }
-    } catch (e) { /* frame not ready */ }
-  }
-
-  if (localStorage.getItem(KEY) === 'dark') root.classList.add('dark');
-
-  const frame = document.getElementById('contentFrame');
-  if (frame) frame.addEventListener('load', syncFrame);
-
   let fadeTimer = null;
   btn.addEventListener('click', () => {
     root.classList.add('theme-fade');
     const dark = root.classList.toggle('dark');
     localStorage.setItem(KEY, dark ? 'dark' : 'light');
-    syncFrame();
     clearTimeout(fadeTimer);
     fadeTimer = setTimeout(() => root.classList.remove('theme-fade'), 650);
   });
 
-  // RST — reboot: back to the top and reload, which replays the BIOS
-  // boot sequence (it runs on every load).
+  // RST — reboot: back to the top and reload, clearing the once-per-session
+  // flag so the BIOS boot sequence replays.
   const rst = document.getElementById('resetButton');
   if (rst) {
     rst.addEventListener('click', () => {
+      try { sessionStorage.removeItem('booted'); } catch (e) {}
       window.scrollTo(0, 0);
       location.reload();
     });

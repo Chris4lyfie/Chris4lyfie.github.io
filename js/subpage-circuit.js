@@ -9,7 +9,7 @@
 // box) so it can never cross text. Uses the shared trace classes
 // from styles.css, so it follows the dark/light theme; the saved
 // theme itself is applied by the inline snippet in each page's
-// <head> (and by the parent page when embedded in the iframe).
+// <head>.
 // Junction rules match the main page: only 45-degree direction
 // changes; tree roots and twigs depart their parent, which runs
 // straight through.
@@ -19,10 +19,7 @@
   var FORK = 12;
 
   // ---- Theme wiring -------------------------------------------------
-  // Standalone visits get their own PWR/RST panel (injected into the
-  // page's nav, which the iframe view hides anyway); embedded visits
-  // additionally receive `siteTheme` postMessages from the parent —
-  // this is the reliable path when direct frame-DOM access is blocked.
+  // Each subpage gets its own PWR/RST panel, injected into its nav.
   var fadeTimer = null;
   function applyTheme(dark, fade) {
     var root = document.documentElement;
@@ -34,10 +31,6 @@
     root.classList.toggle('dark', dark);
     try { localStorage.setItem('siteTheme', dark ? 'dark' : 'light'); } catch (e) {}
   }
-
-  window.addEventListener('message', function (e) {
-    if (e.data && e.data.type === 'siteTheme') applyTheme(!!e.data.dark, true);
-  });
 
   var actions = document.querySelector('.site-nav-actions');
   if (actions && !document.getElementById('powerToggle')) {
