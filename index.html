@@ -149,25 +149,14 @@
     <!-- Portfolio Sections Container -->
     <div class="portfolio-sections" id="portfolioSections">
 
-      <!-- PCB trace layer (all geometry computed in JS — see the
-           "PCB TRACE LAYER" block in main.js): the connecting trace
-           from the portrait's "+" terminal down a trunk in the left
-           gutter into the U1/U2/U3 tags (square pads), split at the
-           dark Projects band so each part takes its own color, plus
-           #traceNetwork (companion trace, parts, silkscreen, links to
-           other pages) drawn above it. The invisible routes are what
-           the current (js/trace-current.js) rides: the full run to U3
-           plus two routes that peel off at the U1/U2 splits. -->
+      <!-- PCB trace layer (all geometry computed in JS: see the
+           "PCB TRACE LAYER" block in main.js and js/trace-fans.js):
+           bundles of traces from the portrait that fan out into the
+           margins and section gaps, with leads to the U1/U2/U3 tags and
+           connectors to the other pages. The current
+           (js/trace-current.js) is drawn in #tracePulseLayer. -->
       <svg class="section-trace-svg" id="sectionTraceSvg" aria-hidden="true">
-        <path id="sectionTraceBlack" class="section-trace-path section-trace-path--black" fill="none"/>
-        <path id="sectionTraceWhite" class="section-trace-path section-trace-path--white" fill="none"/>
         <g id="traceNetwork"></g>
-        <rect id="sectionTracePadU1" class="pcb-pad"/>
-        <rect id="sectionTracePadU2" class="pcb-pad"/>
-        <rect id="sectionTracePadU3" class="pcb-pad pcb-pad--band"/>
-        <path id="sectionTracePath" fill="none" stroke="none"/>
-        <path id="sectionTracePathU1" fill="none" stroke="none"/>
-        <path id="sectionTracePathU2" fill="none" stroke="none"/>
         <g id="tracePulseLayer"></g>
       </svg>
 
@@ -671,6 +660,7 @@ Next, I want to keep building where hardware and software meet: infrastructure, 
   </main>
 
   <script src="js/trace-current.js"></script>
+  <script src="js/trace-fans.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

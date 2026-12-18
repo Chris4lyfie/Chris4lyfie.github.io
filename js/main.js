@@ -163,16 +163,15 @@
 
 // =============================================================
 // PCB TRACE LAYER (board style)
-// One connecting trace, drawn like a real board: the portrait's "+"
-// terminal leads across Home's top padding into a straight trunk in
-// the left gutter. The trunk Y-splits into the U1/U2/U3 section tags
-// (each ending in a square pad) and into the two gaps between
-// sections, where traces run to off-page connectors for the resume
-// and the three project pages. A thinner companion trace runs beside
-// the trunk and ends in vias; two small parts with silkscreen labels
-// sit on the trunk. Current (js/trace-current.js) lights the trace
-// copper as it passes. Only 45-degree direction changes, and nothing
-// crosses content.
+// The portrait is the board's power source. Small bundles of copper
+// traces leave it through the open channels (Home's top padding, the
+// gutter beside Skills, the left margin) and fan out where they reach
+// open space (js/trace-fans.js): traces spread apart, split off each
+// other and end at staggered points in a dot or a ring. Three leads
+// land on the U1/U2/U3 section tags (square pads); the RESUME and
+// project connectors sit at the ends of branches. Nothing crosses
+// content. Each pulse (js/trace-current.js) rides every lead plus a
+// random handful of branches; the portrait glows as it leaves.
 //
 // All measurement uses offsetLeft/offsetTop chains, NOT
 // getBoundingClientRect: the sections animate in with a translateY +
@@ -181,268 +180,14 @@
 // =============================================================
 (function () {
   const container  = document.getElementById('portfolioSections');
-  const blackPath  = document.getElementById('sectionTraceBlack');
-  const whitePath  = document.getElementById('sectionTraceWhite');
-  const padU1      = document.getElementById('sectionTracePadU1');
-  const padU2      = document.getElementById('sectionTracePadU2');
-  const padU3      = document.getElementById('sectionTracePadU3');
-  const refPath    = document.getElementById('sectionTracePath');
-  const refU1      = document.getElementById('sectionTracePathU1');
-  const refU2      = document.getElementById('sectionTracePathU2');
-  const pulseLayer = document.getElementById('tracePulseLayer');
   const netGroup   = document.getElementById('traceNetwork');
-  if (!container || !blackPath || !whitePath || !padU1 || !padU2 || !padU3 ||
-      !refPath || !refU1 || !refU2 || !pulseLayer || !netGroup || !window.TraceCurrent) return;
+  const pulseLayer = document.getElementById('tracePulseLayer');
+  const TF = window.TraceFans;
+  if (!container || !netGroup || !pulseLayer || !TF || !window.TraceCurrent) return;
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
-  const FORK   = 12; // 45-degree leg of a Y-split
-  const PAD    = 10; // square pad at each section tag
-  const BUS    = 10; // companion trace offset, left of the trunk
-  const SPUR   = 14; // 45-degree leg of a spur leaving the trunk
-
-  // Side traces the main pulse feeds. Each: { route, offset, end }, where
-  // `offset` is how far along the main route the branch splits off, so
-  // its current starts exactly as the main pulse passes. Rebuilt with
-  // the wiring.
-  let branches = [];
-
-  // Trunk X — recomputed per rebuild, centered between the page's left
-  // edge and the leftmost section content box.
-  let trunkX = 80;
-
-  /** Position of `el` relative to the container, immune to CSS transforms. */
-  function absPos(el) {
-    let x = 0, y = 0, n = el;
-    while (n && n !== container) {
-      x += n.offsetLeft;
-      y += n.offsetTop;
-      n = n.offsetParent;
-    }
-    return { x, y };
-  }
-
-  function centerOf(el) {
-    const p = absPos(el);
-    return { x: p.x + el.offsetWidth / 2, y: p.y + el.offsetHeight / 2 };
-  }
-
-  /** Per-section vertical range + real content box edges (for safe routing). */
-  function measureSections() {
-    const out = [];
-    for (const id of ['home', 'experience', 'projects']) {
-      const sec = document.getElementById(id);
-      const inner = sec && sec.querySelector('.section-inner');
-      if (!sec || !inner) return null;
-      const sp = absPos(sec);
-      const ip = absPos(inner);
-      const pad = 32; // .section-inner side padding
-      out.push({ id, top: sp.y, bottom: sp.y + sec.offsetHeight,
-                 contentLeft: ip.x + pad, contentRight: ip.x + inner.offsetWidth - pad });
-    }
-    return out;
-  }
-
-  function svgEl(name, attrs) {
-    const node = document.createElementNS(SVG_NS, name);
-    for (const k in attrs) node.setAttribute(k, attrs[k]);
-    return node;
-  }
-
-  // Measuring only (never shown): length of a route given as path data.
-  const scratch = svgEl('path', { class: 'trace-route' });
-  pulseLayer.parentNode.appendChild(scratch);
-  const lenOf = (d) => { scratch.setAttribute('d', d); return scratch.getTotalLength(); };
-
-  function placePad(rect, x, y) {
-    rect.setAttribute('x', x - PAD / 2);
-    rect.setAttribute('y', y - PAD / 2);
-    rect.setAttribute('width', PAD);
-    rect.setAttribute('height', PAD);
-    rect.setAttribute('rx', 2);
-  }
-
-  function updateSectionTrace(secs) {
-    const battery = document.getElementById('batteryPositive');
-    const u1 = document.querySelector('#home .home-skills-strip-label');
-    const u2 = document.querySelector('#experience .section-tag');
-    const u3 = document.querySelector('#projects .section-tag');
-    if (!battery || !u1 || !u2 || !u3) return null;
-
-    // The lead leaves from the top edge of the "+" terminal, so the
-    // trace meets the badge instead of being drawn across it.
-    const p0 = { x: centerOf(battery).x, y: absPos(battery).y };
-    const tagPoint = (el) => {
-      const p = absPos(el);
-      return { x: p.x - 12, y: Math.round(p.y + el.offsetHeight / 2) }; // pad sits just left of the tag
-    };
-    const p1 = tagPoint(u1);
-    const p2 = tagPoint(u2);
-    const p3 = tagPoint(u3);
-    const homeSec = secs.find(s => s.id === 'home');
-    const projectsTop = secs.find(s => s.id === 'projects').top;
-
-    // Portrait lead: up from the "+" terminal, across the page at a
-    // fixed Y inside Home's top padding (above all content), then a
-    // 45-degree corner down into the trunk.
-    const crossY = homeSec.top + 26;
-    const c = 10;
-    const leadIn = `M ${p0.x} ${p0.y} V ${crossY + c} L ${p0.x - c} ${crossY} H ${trunkX + c} L ${trunkX} ${crossY + c}`;
-
-    // Trunk assembly. Every split is symmetric: the trunk dog-legs
-    // right into the apex, the branch leaves east, and the trunk
-    // leaves down-left back to trunkX. Nothing meets a line at 90 degrees.
-    const chain = [leadIn]; // continuous pulse route (follows every left leg)
-    const black = [leadIn]; // everything drawn above the dark band
-    const spurs = [];       // { d, at }: `at` is the main route up to the split
-    const apex  = {};       // main route up to each gap split, for the link traces
-    let cursorY = crossY + c;
-
-    // Spurs: short traces leaving the trunk at 45 degrees into the gutter,
-    // ending in a via. Only where the gutter has room, and never into a
-    // part on the trunk (`partY`) or past the end of the run.
-    // Spurs alternate between two lane depths (where the gutter is wide
-    // enough for the deeper one) so they fan out instead of repeating.
-    const deepFits = trunkX + 2 * SPUR + 4 <= homeSec.contentLeft - 14;
-    const spursFit = trunkX + SPUR + 4 <= homeSec.contentLeft - 14;
-    let laneFlip = 0;
-    const runTo = (y2, fracs = [], partY = null) => {
-      const y1 = cursorY;
-      let freeFrom = y1; // spurs in one run never overlap
-      for (const f of spursFit ? fracs : []) {
-        const ys = Math.round(y1 + (y2 - y1) * f);
-        if (ys < freeFrom + 24) continue;
-        const leg = deepFits && laneFlip++ % 2 ? 2 * SPUR : SPUR;
-        const stop = partY !== null && partY > ys ? partY - 24 : y2;
-        const len = Math.min(200, stop - 30 - ys - leg);
-        if (len >= 40) {
-          spurs.push({ d: `M ${trunkX} ${ys} L ${trunkX + leg} ${ys + leg} V ${ys + leg + len}`,
-                       at: `${chain.join(' ')} M ${trunkX} ${y1} V ${ys}` });
-          freeFrom = ys + leg + len;
-        }
-      }
-      const d = `M ${trunkX} ${cursorY} V ${y2}`;
-      chain.push(d);
-      black.push(d);
-      cursorY = y2;
-    };
-    const tapAt = (fy, branchD, key) => {
-      if (key) apex[key] = `${chain.join(' ')} M ${trunkX} ${fy - FORK} L ${trunkX + FORK} ${fy}`;
-      const seg = `M ${trunkX} ${fy - FORK} L ${trunkX + FORK} ${fy} L ${trunkX} ${fy + FORK}`;
-      black.push(seg);
-      if (branchD) black.push(branchD);
-      chain.push(seg);
-      cursorY = fy + FORK;
-    };
-    const armX0 = trunkX + FORK;
-    const fkB = homeSec.bottom - 24; // Home -> Experience gap
-    const fkC = projectsTop - 36;    // Experience -> Projects gap
-
-    const partR1 = fkB - p1.y > 160 ? (p1.y + fkB) / 2 : null; // where drawBoard puts R1 / C2
-    const partC2 = fkC - p2.y > 160 ? (p2.y + fkC) / 2 : null;
-
-    runTo(p1.y - FORK);
-    const routeU1 = `${chain.join(' ')} L ${armX0} ${p1.y} H ${p1.x}`;
-    tapAt(p1.y, `M ${armX0} ${p1.y} H ${p1.x}`);
-    runTo(fkB - FORK, [0.06, 0.3, 0.68, 0.88], partR1);
-    tapAt(fkB, null, 'fkB');
-    runTo(p2.y - FORK);
-    const routeU2 = `${chain.join(' ')} L ${armX0} ${p2.y} H ${p2.x}`;
-    tapAt(p2.y, `M ${armX0} ${p2.y} H ${p2.x}`);
-    runTo(fkC - FORK, [0.04, 0.2, 0.36, 0.6, 0.76, 0.9], partC2);
-    tapAt(fkC, null, 'fkC');
-    runTo(projectsTop);
-
-    // U3: the trunk ends here, so a plain 45-degree corner into the tag.
-    const bend = 10;
-    const trunkBelow = `M ${trunkX} ${projectsTop} V ${p3.y - bend} L ${trunkX + bend} ${p3.y} H ${p3.x}`;
-    chain.push(trunkBelow);
-
-    blackPath.setAttribute('d', black.join(' '));
-    whitePath.setAttribute('d', trunkBelow);
-    placePad(padU1, p1.x, p1.y);
-    placePad(padU2, p2.x, p2.y);
-    placePad(padU3, p3.x, p3.y);
-
-    // Pulse routes: the full run to U3, plus two routes identical up
-    // to the U1/U2 apexes where they take the branch instead — so a
-    // pulse visibly splits at each junction.
-    refPath.setAttribute('d', chain.join(' '));
-    refU1.setAttribute('d', routeU1);
-    refU2.setAttribute('d', routeU2);
-
-    // Top trace: splits from the portrait lead (a symmetric Y at the top
-    // of its rise), runs right through Home's top padding above the name,
-    // then down the right margin, clear of the corner marks, into a via.
-    const mark = document.querySelector('#home .board-mark--tr');
-    // An <svg> has no offsetLeft; its x is unaffected by the sections' translateY.
-    const markLeft = mark
-      ? mark.getBoundingClientRect().left - container.getBoundingClientRect().left
-      : container.clientWidth;
-    const xR = Math.min(homeSec.contentRight + 22, markLeft - 16);
-    if (xR - homeSec.contentRight >= 14) {
-      const yEnd = homeSec.bottom - 140;
-      const lead = `M ${p0.x} ${p0.y} V ${crossY + c}`;
-      const top = `L ${p0.x + c} ${crossY} H ${xR - c} L ${xR} ${crossY + c}`;
-      spurs.push({ d: `M ${p0.x} ${crossY + c} ${top} V ${yEnd}`, at: lead });
-      if (xR + SPUR + 8 <= container.clientWidth) {
-        for (const f of [0.22, 0.5, 0.78]) {
-          const ys = Math.round(crossY + c + (yEnd - crossY - c) * f);
-          spurs.push({ d: `M ${xR} ${ys} L ${xR + SPUR} ${ys + SPUR} V ${ys + SPUR + 110}`,
-                       at: `${lead} ${top} V ${ys}` });
-        }
-      }
-    }
-
-    const expSec = secs.find(s => s.id === 'experience');
-    return { crossY, fkB, fkC, u1y: p1.y, u2y: p2.y, spurs, apex,
-             xR: xR - homeSec.contentRight >= 14 ? xR : null, expRight: expSec.contentRight };
-  }
-
-  // ---- Board furniture and links ------------------------------------
-
-  function netLine(d, dark) {
-    return svgEl('path', { d, class: `trace-net-line trace-net-line--${dark ? 'white' : 'black'}` });
-  }
-
-  /** Via: copper ring with an open center, where a trace changes layers. */
-  function layerVia(x, y, r) {
-    return svgEl('circle', { cx: x, cy: y, r: r || 4.2, class: 'trace-via' });
-  }
-
-  function silk(frag, text, x, y) {
-    const t = svgEl('text', { x, y, class: 'pcb-silk' });
-    t.textContent = text;
-    frag.appendChild(t);
-  }
-
-  /** A small two-pad part sitting on the trunk, centered at `cy`. */
-  function part(frag, name, cy) {
-    cy = Math.round(cy);
-    frag.appendChild(svgEl('rect', { x: trunkX - 6, y: cy - 14, width: 12, height: 7, rx: 1, class: 'pcb-smd' }));
-    frag.appendChild(svgEl('rect', { x: trunkX - 5, y: cy - 7, width: 10, height: 14, rx: 1, class: 'pcb-part' }));
-    frag.appendChild(svgEl('rect', { x: trunkX - 6, y: cy + 7, width: 12, height: 7, rx: 1, class: 'pcb-smd' }));
-    silk(frag, name, trunkX + 11, cy + 3);
-  }
-
-  /**
-   * The companion trace beside the trunk (one length per section,
-   * each ending in vias), a part on each long trunk run, and a net
-   * label on the portrait lead.
-   */
-  function drawBoard(frag, g) {
-    const bx = trunkX - BUS;
-    if (bx >= 8) {
-      for (const [a, b] of [[g.crossY + 44, g.fkB - 30], [g.fkB + 30, g.fkC - 30]]) {
-        if (b - a < 120) continue;
-        frag.appendChild(svgEl('path', { d: `M ${bx} ${a} V ${b}`, class: 'pcb-bus' }));
-        frag.appendChild(layerVia(bx, a, 3.6));
-        frag.appendChild(layerVia(bx, b, 3.6));
-      }
-    }
-    if (g.fkB - g.u1y > 160) part(frag, 'R1', (g.u1y + g.fkB) / 2);
-    if (g.fkC - g.u2y > 160) part(frag, 'C2', (g.u2y + g.fkC) / 2);
-    silk(frag, 'VCC', trunkX + 18, g.crossY - 6);
-  }
+  const { G, C0, J, ch, lane, dOf } = TF;
+  const PAD = 10; // square pad at each section tag
 
   // Pages the off-page connectors lead to (order matches the carousel).
   const LINK_PAGES = {
@@ -452,175 +197,311 @@
     homelab: { label: 'HOMELAB', url: 'projects/Home-Infrastructure.html' },
   };
   const LINK_VIA_R = 6;
-  let linkRoutes = {}; // key -> { path, x, y, group }; rebuilt with the wiring
+  const flagWidth = (key) => Math.round(20 + LINK_PAGES[key].label.length * 6.1);
 
-  const flagWidth = (label) => Math.round(20 + label.length * 6.1);
+  // Content the traces keep clear of.
+  const CONTENT = ['.home-skills-strip', '.home-greeting', '.datasheet', '#home p', '.home-cta-buttons',
+                   '#experience .section-tag', '#experience .doctimeline-item',
+                   '#projects .section-tag', '#projects .proj-layout'];
+
+  let nets = [];       // every end a current can ride to: { path, lead, pad, span, end, link }
+  let linkRoutes = {}; // key -> { path, x, y, group }: a connector's own trace, for hover pulses
+  let leadLen = 0;     // the longest lead: one pulse cycle
+  let builtSig = null; // geometry of the current build, to skip identical rebuilds
+
+  const q  = (s) => document.querySelector(s);
+  const qa = (s) => [...document.querySelectorAll(s)];
+
+  /** Layout box of `el` relative to the container, immune to CSS transforms. */
+  function box(el) {
+    let x = 0, y = 0, n = el;
+    while (n && n !== container) {
+      x += n.offsetLeft;
+      y += n.offsetTop;
+      n = n.offsetParent;
+    }
+    return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+  }
+
+  function svgEl(name, attrs, parent) {
+    const node = document.createElementNS(SVG_NS, name);
+    for (const k in attrs) node.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+
+  // ---- Layout ---------------------------------------------------------
+
+  function layout() {
+    const sel = ['#home .section-inner', '#projects', '.profile-pic-frame', '#batteryPositive',
+                 '#home .home-skills-strip-label', '#experience .section-tag', '#projects .section-tag',
+                 '.home-skills-strip', '.home-cta-buttons', '.home-cta-secondary', '.datasheet'];
+    if (sel.some(s => !q(s)) || !q('#experience .doctimeline-item')) return null;
+
+    const W = container.clientWidth, H = container.clientHeight;
+    const hi = box(q('#home .section-inner'));
+    const hc = { l: hi.x + 32, r: hi.x + hi.w - 32, t: hi.y };
+    const projB = box(q('#projects'));
+    const frame = box(q('.profile-pic-frame'));
+    const cx = frame.x + frame.w / 2, cy = frame.y + frame.h / 2;
+    const R0 = 121 * (frame.w + 60) / 250 + 7; // just outside the charge ring's ticks
+    const onRing = (x, below) => {
+      const h = Math.sqrt(Math.max(0, R0 * R0 - (x - cx) ** 2));
+      return below ? cy + h : cy - h;
+    };
+    const tagPoint = (s) => { const b = box(q(s)); return { x: b.x - 12, y: Math.round(b.y + b.h / 2) }; };
+    const plus = box(q('#batteryPositive'));
+    const u1 = tagPoint('#home .home-skills-strip-label');
+    const u2 = tagPoint('#experience .section-tag');
+    const u3 = tagPoint('#projects .section-tag');
+    const skills = box(q('.home-skills-strip')), cta = box(q('.home-cta-buttons'));
+    const resBtn = box(q('.home-cta-secondary')), sheet = box(q('.datasheet'));
+    const expTag = box(q('#experience .section-tag'));
+    const itemsBottom = Math.max(...qa('#experience .doctimeline-item').map(n => { const b = box(n); return b.y + b.h; }));
+
+    // The left margin carries three lanes beside the U1 lead; on narrower
+    // screens there is no room for them, so the board stays bare.
+    const mx0 = u1.x - 13;
+    if (mx0 - 2 * G < 16) return null;
+
+    const board = new TF.Board(W, H);
+    CONTENT.forEach(s => qa(s).forEach(n => {
+      const b = box(n);
+      board.box(b.x - 8, b.y - 8, b.x + b.w + 8, b.y + b.h + 8);
+    }));
+    // Corner marks are SVGs (no offsetTop): measure them against their section.
+    qa('.board-mark').forEach(m => {
+      const sec = m.closest('section');
+      const sb = box(sec), sr = sec.getBoundingClientRect(), r = m.getBoundingClientRect();
+      const x = sb.x + r.left - sr.left, y = sb.y + r.top - sr.top;
+      board.box(x - 8, y - 8, x + r.width + 8, y + r.height + 8);
+    });
+    board.circle(cx, cy, R0 + 4);
+
+    const Yin = hc.t - 8; // lowest row of the top strip
+    const rows = [0, 1, 2, 3].map(i => Yin - i * G);
+
+    // ---- Bundles out of the portrait ----
+    // T1: from the "+" terminal, west along the top strip, down the left margin.
+    const px0 = plus.x + plus.w / 2, yM0 = Yin + 2 * G;
+    const T1 = [0, 1, 2, 3].map(i => {
+      const x = px0 + i * G;
+      const c = [i === 0 ? [x, plus.y] : [x, onRing(x)], [x, rows[i], ch(i)]];
+      if (i === 0) c.push([u1.x, rows[i], C0], [u1.x, u1.y]);
+      else c.push([mx0 - (i - 1) * G, rows[i], ch(i - 1)], [mx0 - (i - 1) * G, yM0]);
+      return lane(c);
+    });
+    // T2: from the ring's top right, east along the top strip, down beside the datasheet.
+    const xt0 = cx + 75, xr0 = Math.round((sheet.x + sheet.w + hc.r) / 2) - 12, yR0 = Yin + 2 * G;
+    const T2 = [0, 1, 2].map(t => {
+      const x = xt0 - t * G, xr = xr0 + t * G;
+      return lane([[x, onRing(x)], [x, rows[t], ch(t)], [xr, rows[t], ch(t)], [xr, yR0]]);
+    });
+    // T3: from the ring's lower left, down the gutter between Skills and the
+    // intro. Two lanes turn west under Skills, two turn east below the buttons.
+    const S = 3, x3 = cx - (R0 - 11);
+    const st = [0, 1, 2, 3].map(j => { const x = x3 + j * G; return [x, onRing(x, true)]; });
+    const a0 = Math.max(...st.map((p, j) => p[1] - J * G * j)) + 3;
+    const yW = skills.y + skills.h + 18, yE = cta.y + cta.h + 16;
+    const flX = x3 - S * G - 14, feX = x3 - S * G + 3 * G + 14;
+    const T3 = st.map((p, j) => {
+      const a = a0 + J * G * j, gx = p[0] - S * G;
+      const c = [p, [p[0], a], [gx, a + S * G]];
+      if (j < 2) c.push([gx, yW + j * G, ch(j)], [flX, yW + j * G]);
+      else c.push([gx, yE + (3 - j) * G, ch(3 - j)], [feX, yE + (3 - j) * G]);
+      return lane(c);
+    });
+    T1.forEach(p => board.addSegs(p, 'T1'));
+    T2.forEach(p => board.addSegs(p, 'T2'));
+    T3.forEach(p => board.addSegs(p, 'T3'));
+
+    // ---- Connectors: placed first so every fan keeps clear of the flags ----
+    const flagBox = (x, y, key) => board.box(x - 10, y - 15, x + 12 + flagWidth(key) + 8, y + 15);
+    const gapRow = Math.round((itemsBottom + projB.y) / 2), fpX0 = mx0 - G + 16;
+    const fpAt = (frac) => Math.round((frac * W - fpX0) / G);
+    const uA = fpAt(0.28), uQ = fpAt(0.5), uH = fpAt(0.72);
+    const uRes = Math.round((resBtn.x + resBtn.w + 24 - feX) / G);
+    flagBox(feX + uRes * G, yE, 'resume');
+    flagBox(fpX0 + uA * G, gapRow - 2 * G, 'argus');
+    flagBox(fpX0 + uQ * G, gapRow + 2 * G, 'qxq');
+    flagBox(fpX0 + uH * G, gapRow - 2 * G, 'homelab');
+
+    // ---- Fans ----
+    // Left margin, flowing down: the U2/U3 leads and the project feeder,
+    // with traces peeling off outward (west) and stopping at staggered heights.
+    const exitAt = (y) => Math.floor((y - C0 - 3 - yM0) / G);
+    const u3Bend = u3.y - (mx0 - 2 * G - u3.x);
+    const M = board.grow({ id: 'M', ignore: ['T1'], seed: 3, O: [mx0, yM0], fl: [0, 1], cr: [-1, 0],
+      U: exitAt(u3Bend), vmin: 0, vmax: Math.floor((mx0 - 24) / G), freeEnd: exitAt(u3Bend) - 6,
+      jog: 0.15, split: 0.09, kMax: 4, life: [14, 90], cap: 12,
+      lanes: [
+        { v: 0, side: 1, pin: true, endAt: exitAt(u2.y), tail: [[mx0, u2.y, C0], [u2.x, u2.y]], lead: 'u2', pre: T1[1] },
+        { v: 1, side: 1, pin: true, endAt: exitAt(gapRow), tail: [[mx0 - G, gapRow, C0], [fpX0, gapRow]], feeds: true, pre: T1[2] },
+        { v: 2, side: 1, pin: true, tail: [[mx0 - 2 * G, u3Bend], [u3.x, u3.y]], lead: 'u3', pre: T1[3] },
+      ] });
+    const feeder = M.find(l => l.feeds);
+
+    // Experience -> Projects gap, flowing east: the feeder splits into the
+    // three project connectors, plus a few loose branches.
+    const flagU = Math.ceil((12 + flagWidth('argus') + 10) / G);
+    const FP = board.grow({ id: 'FP', ignore: ['M', 'T1'], seed: 7, O: [fpX0, gapRow], fl: [1, 0], cr: [0, 1],
+      U: Math.floor((hc.r - 10 - fpX0) / G),
+      vmin: -Math.floor((gapRow - itemsBottom - 10) / G), vmax: Math.floor((projB.y - 6 - gapRow) / G),
+      jog: 0.15, split: 0.2, kMax: 3, life: [10, 50], cap: 12,
+      lanes: [{ v: 0, side: 0, pin: true, key: 'fp', end: 'ring', pre: TF.routeOf(feeder) }],
+      splits: [
+        { key: 'fp', at: 3,              side: -1, k: 2, endAt: uA, link: 'argus' },
+        { key: 'fp', at: 8,              side: 1,  k: 2, endAt: uQ, link: 'qxq' },
+        { key: 'fp', at: uA + flagU + 2, side: -1, k: 2, endAt: uH, link: 'homelab' },
+      ] });
+
+    // Right of the datasheet, flowing down: one lane spreads west and stops
+    // above the intro; two are steered into the right margin and run on down it.
+    const vt = Math.max(10, Math.ceil((hc.r + 10 - xr0) / G) + 1); // first margin column for the outer lane
+    const FR = board.grow({ id: 'FR', ignore: ['T2'], seed: 21, O: [xr0, yR0], fl: [0, 1], cr: [1, 0],
+      U: Math.floor((itemsBottom - yR0) / G),
+      vmin: -Math.floor((xr0 - sheet.x - sheet.w - 10) / G), vmax: Math.floor((W - 22 - xr0) / G),
+      jog: 0.3, split: 0.3, kMax: 6, life: [10, 170], cap: 28,
+      lanes: [{ v: 0, side: -1, pre: T2[0] },
+              { v: 1, side: 1, pre: T2[1], jogs: [{ at: 5, k: 6 }, { at: 15, k: vt - 8 }] },
+              { v: 2, side: 1, pre: T2[2], jogs: [{ at: 3, k: 6 }, { at: 13, k: vt - 8 }] }] });
+
+    // Home -> Experience gap, flowing east: the top lane is the RESUME connector.
+    const FE = board.grow({ id: 'FE', ignore: ['T3'], seed: 5, O: [feX, yE], fl: [1, 0], cr: [0, 1],
+      U: Math.floor((hc.r - 10 - feX) / G), vmin: 0, vmax: Math.floor((expTag.y - 10 - yE) / G),
+      jog: 0.2, split: 0.16, kMax: 5, life: [12, 80], cap: 18,
+      lanes: [{ v: 0, side: 0, pin: true, endAt: uRes, link: 'resume', pre: T3[3] }, { v: 1, side: 1, pre: T3[2] }] });
+
+    // Under Skills, flowing west into Home's bottom-left corner.
+    const FL = board.grow({ id: 'FL', ignore: ['T3'], seed: 13, O: [flX, yW], fl: [-1, 0], cr: [0, 1],
+      U: Math.floor((flX - mx0 - 14) / G), vmin: 0, vmax: Math.floor((expTag.y - 10 - yW) / G),
+      jog: 0.22, split: 0.2, kMax: 6, life: [10, 50], cap: 22,
+      lanes: [{ v: 0, side: 1, pre: T3[0] }, { v: 1, side: 1, pre: T3[1] }] });
+
+    return { W, H, bandTop: projB.y, boxes: board.boxes, trunks: [T1, T2, T3],
+             fans: [...M, ...FP, ...FR, ...FE, ...FL], pads: { u1, u2, u3 } };
+  }
+
+  // ---- Drawing --------------------------------------------------------
+
+  function draw(geo) {
+    netGroup.replaceChildren();
+    nets = [];
+    linkRoutes = {};
+    const { W, bandTop, boxes, trunks, fans, pads } = geo;
+    const T1 = trunks[0];
+    const board = svgEl('g', {}, netGroup);
+
+    // Faint speckle across the board, kept out from behind content:
+    // one path of round-capped dots.
+    const rand = TF.rng(11);
+    let specks = '';
+    for (let i = 0, n = Math.round(W * bandTop / 4200); i < n; i++) {
+      const x = rand() * W, y = rand() * bandTop;
+      if (boxes.some(b => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1)) continue;
+      specks += `M${x.toFixed(1)} ${y.toFixed(1)}h0`;
+    }
+    svgEl('path', { d: specks, class: 'board-speck' }, board);
+
+    // A trace; the part inside the dark Projects band takes the band colour.
+    const stroke = (pts, lead) => {
+      const cls = 'trace-line' + (lead ? ' trace-line--lead' : '');
+      const k = pts.findIndex((p, i) => i && pts[i - 1][1] < bandTop && p[1] >= bandTop);
+      if (k < 0) {
+        svgEl('path', { d: dOf(pts), class: cls + (pts[0][1] >= bandTop ? ' trace-line--band' : '') }, board);
+        return;
+      }
+      const a = pts[k - 1], b = pts[k], f = (bandTop - a[1]) / (b[1] - a[1]);
+      const m = [a[0] + (b[0] - a[0]) * f, bandTop];
+      svgEl('path', { d: dOf([...pts.slice(0, k), m]), class: cls }, board);
+      svgEl('path', { d: dOf([m, ...pts.slice(k)]), class: cls + ' trace-line--band' }, board);
+    };
+    trunks.forEach(T => T.forEach((p, i) => stroke(p, T === T1 && i !== 2)));
+    fans.forEach(l => stroke(l.page, !!l.lead));
+
+    // The "-" terminal's return path: a short lead into a ground symbol.
+    const minus = q('.battery-terminal--minus');
+    if (minus) {
+      const m = box(minus), gx = Math.round(m.x + m.w / 2), gt = m.y + m.h + 2;
+      svgEl('path', { d: `M ${gx} ${gt} v 12 M ${gx - 9} ${gt + 12} h 18 M ${gx - 5.5} ${gt + 16} h 11 M ${gx - 2} ${gt + 20} h 4`,
+                      class: 'trace-ground' }, board);
+    }
+
+    const pad = (p, band) => svgEl('rect', { x: p.x - PAD / 2, y: p.y - PAD / 2, width: PAD, height: PAD, rx: 2,
+                                             class: 'pcb-pad' + (band ? ' pcb-pad--band' : '') }, netGroup);
+    const spans = {
+      u1: q('#home .home-skills-strip-label span'),
+      u2: q('#experience .section-tag span'),
+      u3: q('#projects .section-tag span'),
+    };
+    const routes = [{ route: T1[0], net: { lead: 'u1', pad: pad(pads.u1), span: spans.u1 } }];
+
+    fans.forEach(l => {
+      const z = l.page[l.page.length - 1];
+      const net = { lead: l.lead };
+      if (l.lead) {
+        net.pad = pad(pads[l.lead], l.lead === 'u3');
+        net.span = spans[l.lead];
+      } else if (l.link) {
+        net.link = l.link;
+        offPage(l.link, z[0], z[1], l.page);
+      } else if (l.end) {
+        net.end = l.end === 'dot'
+          ? svgEl('circle', { cx: z[0], cy: z[1], r: 3, class: 'trace-dot' }, board)
+          : svgEl('circle', { cx: z[0], cy: z[1], r: 3.4, class: 'trace-ring' }, board);
+      } else return; // the project feeder: its branches carry the current on
+      routes.push({ route: TF.routeOf(l), net });
+    });
+
+    // Invisible routes the currents ride, from the portrait to each end.
+    leadLen = 0;
+    routes.forEach(({ route, net }) => {
+      net.path = svgEl('path', { d: dOf(route), class: 'trace-route' }, netGroup);
+      if (net.lead) leadLen = Math.max(leadLen, net.path.getTotalLength());
+      nets.push(net);
+    });
+  }
 
   /**
    * Off-page connector: a via plus a flag naming the page the trace
    * leads to. Clicking opens that page (a mouse extra; the buttons and
-   * cards stay the main way in); hovering it sends a pulse. `routeD`
-   * is the invisible path a hover pulse rides, from the split to the via.
+   * cards stay the main way in); hovering it sends a pulse along its
+   * own trace, `own` (from where it split off to the via).
    */
-  function offPage(frag, key, x, y, routeD) {
+  function offPage(key, x, y, own) {
     const page = LINK_PAGES[key];
-    const w  = flagWidth(page.label);
+    const w  = flagWidth(key);
     const fx = x + LINK_VIA_R + 6;
-    const g  = svgEl('g', { class: 'offpage', 'data-link': key });
-    g.appendChild(svgEl('circle', { cx: x, cy: y, r: LINK_VIA_R, class: 'trace-via trace-via--link' }));
-    g.appendChild(svgEl('path', {
+    const g  = svgEl('g', { class: 'offpage', 'data-link': key }, netGroup);
+    svgEl('circle', { cx: x, cy: y, r: LINK_VIA_R, class: 'trace-via trace-via--link' }, g);
+    svgEl('path', {
       d: `M ${fx} ${y - 7.5} H ${fx + w - 8} L ${fx + w} ${y} L ${fx + w - 8} ${y + 7.5} H ${fx} Z`,
       class: 'offpage-flag',
-    }));
-    const label = svgEl('text', { x: fx + 6, y: y + 3.4, class: 'offpage-label' });
-    label.textContent = page.label;
-    g.appendChild(label);
+    }, g);
+    svgEl('text', { x: fx + 6, y: y + 3.4, class: 'offpage-label' }, g).textContent = page.label;
     g.addEventListener('click', () => { location.href = page.url; });
     g.addEventListener('mouseenter', () => sendLinkPulse(key));
-    const route = svgEl('path', { d: routeD, class: 'trace-route' });
-    frag.appendChild(route);
-    frag.appendChild(g);
-    linkRoutes[key] = { path: route, x, y, group: g };
-    return route;
-  }
-
-  /** Home -> Experience gap: the RESUME link, ending right of the View Resume button. */
-  function drawResumeBand(frag, y, at, g) {
-    const x0 = trunkX + FORK;
-    const W = container.clientWidth;
-    const btn = document.querySelector('.home-cta-secondary');
-    let rx = btn ? Math.round(absPos(btn).x + btn.offsetWidth + 22) : Math.round(W * 0.69);
-    rx = Math.min(rx, W - 24 - LINK_VIA_R - 6 - flagWidth(LINK_PAGES.resume.label));
-    frag.appendChild(netLine(`M ${x0} ${y} H ${rx - LINK_VIA_R}`, false));
-    branches.push({ route: offPage(frag, 'resume', rx, y, `M ${x0} ${y} H ${rx}`), at, link: 'resume' });
-    // A spur off the RESUME trace into Home's bottom padding.
-    let freeX = x0;
-    if (rx - x0 > 420) {
-      const sx = Math.round(x0 + (rx - x0) * 0.45);
-      drawSpur(frag, `M ${sx} ${y} L ${sx + SPUR} ${y + SPUR} H ${sx + SPUR + 200}`, `${at} H ${sx}`);
-      freeX = sx + SPUR + 200;
-    }
-    // Experience right margin: leaves the RESUME trace, runs under its
-    // flag into the right margin, then down beside the timeline into a
-    // via, with spurs toward the page edge.
-    const xR = g.xR !== null ? Math.max(g.xR, g.expRight + 22) : null;
-    const yEnd = g.fkC - 90;
-    const sx = Math.max(freeX + 30, rx - 260);
-    if (xR !== null && sx < rx - 30 && yEnd - y > 400) {
-      const L2 = 2 * SPUR;
-      const head = `M ${sx} ${y} L ${sx + SPUR} ${y + SPUR} H ${xR - SPUR} L ${xR} ${y + L2}`;
-      const atR = `${at} H ${sx}`;
-      drawSpur(frag, `${head} V ${yEnd}`, atR);
-      if (xR + SPUR + 8 <= W) {
-        const span = yEnd - y - L2;
-        for (const f of [0.15, 0.38, 0.62, 0.85]) {
-          const ys = Math.round(y + L2 + span * f);
-          drawSpur(frag, `M ${xR} ${ys} L ${xR + SPUR} ${ys + SPUR} V ${ys + SPUR + 120}`,
-                   `${atR} L ${sx + SPUR} ${y + SPUR} H ${xR - SPUR} L ${xR} ${y + L2} V ${ys}`);
-        }
-      }
-    }
-  }
-
-  /**
-   * Experience -> Projects gap: one trace per project page (ARGUS,
-   * QXQ, HOMELAB in carousel order). The bus feeds QXQ; the other two
-   * depart it at 45 degrees into lanes above and below.
-   */
-  function drawProjectsBand(frag, y, at) {
-    const x0 = trunkX + FORK;
-    const W = container.clientWidth;
-    const L = 16; // lane offset of the up/down legs
-    const upX   = Math.max(x0 + 24, Math.round(W * 0.139));
-    const downX = Math.max(upX + 60, Math.round(W * 0.229));
-    const ax = Math.round(W * 0.333), qx = Math.round(W * 0.528), hx = Math.round(W * 0.722);
-    frag.appendChild(netLine(`M ${x0} ${y} H ${qx - LINK_VIA_R}`, false));
-    frag.appendChild(netLine(`M ${upX} ${y} L ${upX + L} ${y - L} H ${ax - LINK_VIA_R}`, false));
-    frag.appendChild(netLine(`M ${downX} ${y} L ${downX + L} ${y + L} H ${hx - LINK_VIA_R}`, false));
-    branches.push(
-      { route: offPage(frag, 'argus',   ax, y - L, `M ${x0} ${y} H ${upX} L ${upX + L} ${y - L} H ${ax}`), at, link: 'argus' },
-      { route: offPage(frag, 'qxq',     qx, y,     `M ${x0} ${y} H ${qx}`), at, link: 'qxq' },
-      { route: offPage(frag, 'homelab', hx, y + L, `M ${x0} ${y} H ${downX} L ${downX + L} ${y + L} H ${hx}`), at, link: 'homelab' },
-    );
-  }
-
-  /**
-   * The portrait is drawn as a voltage source, so its "−" terminal
-   * gets a return path: a short lead into a three-bar ground symbol.
-   */
-  function buildGround(frag) {
-    const minus = document.querySelector('.battery-terminal--minus');
-    if (!minus) return;
-    const p   = absPos(minus);
-    const cx  = Math.round(p.x + minus.offsetWidth / 2);
-    const top = p.y + minus.offsetHeight + 2;
-    frag.appendChild(netLine(`M ${cx} ${top} V ${top + 12}`, false));
-    frag.appendChild(netLine(`M ${cx - 9} ${top + 12} H ${cx + 9}`, false));
-    frag.appendChild(netLine(`M ${cx - 5.5} ${top + 16} H ${cx + 5.5}`, false));
-    frag.appendChild(netLine(`M ${cx - 2} ${top + 20} H ${cx + 2}`, false));
-  }
-
-  /** A spur: drawn trace plus a via on its end (placed once measured in
-   *  buildNetwork). The drawn path doubles as its current's route. */
-  function drawSpur(frag, d, at) {
-    const line = netLine(d, false);
-    const via = layerVia(0, 0, 3.6);
-    frag.appendChild(line);
-    frag.appendChild(via);
-    branches.push({ route: line, at, via });
-  }
-
-  function buildNetwork(g) {
-    netGroup.replaceChildren();
-    linkRoutes = {};
-    branches = [];
-    const frag = document.createDocumentFragment();
-    drawBoard(frag, g);
-    for (const sp of g.spurs) drawSpur(frag, sp.d, sp.at);
-    drawResumeBand(frag, g.fkB, g.apex.fkB, g);
-    drawProjectsBand(frag, g.fkC, g.apex.fkC);
-    buildGround(frag);
-    netGroup.appendChild(frag);
-    // Now in the document: measure each branch, and put spur vias on their ends.
-    for (const b of branches) {
-      b.offset = lenOf(b.at);
-      if (b.via) {
-        const e = b.route.getPointAtLength(b.route.getTotalLength());
-        b.via.setAttribute('cx', e.x);
-        b.via.setAttribute('cy', e.y);
-      }
-    }
+    const path = svgEl('path', { d: dOf(own), class: 'trace-route' }, netGroup);
+    linkRoutes[key] = { path, x, y, group: g };
   }
 
   // ---- Current ----------------------------------------------------
   //
-  // Each pulse leaves the portrait as three currents: one rides the
-  // full route to U3, the other two ride routes identical up to the
-  // U1/U2 apexes, so the pulse visibly splits at each junction. When
-  // a current reaches its tag, the pad flashes and the U-header text
-  // lights up. Clicking the portrait adds a pulse.
+  // Each pulse leaves the portrait along every lead and a random
+  // handful of branches; branches share their start with the trace
+  // they split from, so the pulse visibly splits at each junction.
+  // When a lead's current reaches its tag, the pad flashes and the
+  // U-header text lights up; a branch's dot or ring flashes, and a
+  // connector's via drops the signal through. Clicking the portrait
+  // adds a pulse.
 
   const PULSE_SPEED  = 340; // px per second
   const PULSE_REST   = 2.2; // idle seconds between automatic pulses
   const MAX_PULSES   = 6;   // clicks are additive; uncapped spamming lagged the page
+  const BRANCH_SHARE = 0.3; // share of the branches each pulse lights
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let pulseRoutes  = null;
   const livePulses = [];
   let nextAutoAt   = 0;
-
-  function initPulseRoutes(changed) {
-    if (changed) {
-      // In-flight pulses carry copies of the old routes: drop them and
-      // send a fresh one now rather than waiting out a full cycle.
-      livePulses.splice(0).forEach(p => p.currents.concat(p.side).forEach(c => c && c.remove()));
-      nextAutoAt = 0;
-    }
-    pulseRoutes = [
-      { path: refPath, pad: padU3, span: document.querySelector('#projects .section-tag span') },
-      { path: refU1,   pad: padU1, span: document.querySelector('#home .home-skills-strip-label span') },
-      { path: refU2,   pad: padU2, span: document.querySelector('#experience .section-tag span') },
-    ];
-  }
 
   function restartAnim(node, cls) {
     if (!node) return;
@@ -634,6 +515,12 @@
     restartAnim(span, 'tag-pulse-wave');
     span.addEventListener('animationend', () => span.classList.remove('tag-pulse-wave'), { once: true });
   }
+
+  // Glow around the portrait: swells as a pulse leaves, fades as the ring refills.
+  const portraitFrame = q('.profile-pic-frame');
+  const glow = document.createElement('div');
+  glow.className = 'pulse-glow';
+  if (portraitFrame) portraitFrame.appendChild(glow);
 
   // Charge gauge around the portrait: ticks fill between automatic
   // pulses and empty when one leaves. Gaps where the "+" lead (upper
@@ -664,67 +551,52 @@
 
   function spawnPulse(t0) {
     lastFire = t0;
-    if (!pulseRoutes || livePulses.length >= MAX_PULSES || !refPath.getTotalLength()) return;
-    livePulses.push({
-      t0,
-      currents: pulseRoutes.map(r => TraceCurrent.create(pulseLayer, r.path, 'main')),
-      arrived: pulseRoutes.map(() => false),
-      side: branches.map(() => null),  // branch currents, created as the pulse passes
-      sideDone: branches.map(() => false),
-    });
+    restartAnim(glow, 'is-firing');
+    if (!nets.length || livePulses.length >= MAX_PULSES) return;
+    const others = nets.filter(n => !n.lead);
+    for (let i = others.length - 1; i > 0; i--) { // shuffle
+      const j = Math.floor(Math.random() * (i + 1));
+      [others[i], others[j]] = [others[j], others[i]];
+    }
+    const pick = nets.filter(n => n.lead).concat(others.slice(0, Math.max(4, Math.round(others.length * BRANCH_SHARE))));
+    livePulses.push({ t0, items: pick.map(n => ({ n, c: TraceCurrent.create(pulseLayer, n.path, n.lead ? 'main' : 'branch'), hit: false })) });
+  }
+
+  function arrive(n) {
+    if (n.lead) {
+      restartAnim(n.pad, 'is-hit');
+      igniteTag(n.span);
+    } else if (n.link) dropThrough(linkRoutes[n.link]);
+    else restartAnim(n.end, 'is-hit');
   }
 
   function pulseTick(now) {
     // The supply keeps its rhythm even where the traces are hidden
     // (narrow screens), so the charge ring still fills and fires.
     if (now >= nextAutoAt) {
-      const len = refPath.getTotalLength();
-      nextAutoAt = now + ((len ? len / PULSE_SPEED : 4) + PULSE_REST) * 1000;
+      nextAutoAt = now + ((leadLen ? leadLen / PULSE_SPEED : 4) + PULSE_REST) * 1000;
       spawnPulse(now);
     }
     drawCharge(now);
-    if (pulseRoutes) {
-      for (let i = livePulses.length - 1; i >= 0; i--) {
-        const p = livePulses[i];
-        const dist = ((now - p.t0) / 1000) * PULSE_SPEED;
-        let visible = false;
-        p.currents.forEach((c, j) => {
-          if (c.at(dist)) visible = true;
-          if (!p.arrived[j] && dist >= c.len) {
-            p.arrived[j] = true;
-            restartAnim(pulseRoutes[j].pad, 'is-hit');
-            igniteTag(pulseRoutes[j].span);
-          }
-        });
-        // Side currents peel off as the pulse passes each split and
-        // disappear into the via at the end of their trace.
-        branches.forEach((b, j) => {
-          if (p.sideDone[j]) return;
-          visible = true;
-          const bd = dist - b.offset;
-          if (bd < 0) return;
-          let c = p.side[j];
-          if (!c) c = p.side[j] = TraceCurrent.create(pulseLayer, b.route, 'branch');
-          if (!c.hit && bd >= c.len) {
-            c.hit = true;
-            if (b.link) dropThrough(linkRoutes[b.link]);
-            else restartAnim(b.via, 'is-hit');
-          }
-          if (!c.at(bd)) { c.remove(); p.sideDone[j] = true; }
-        });
-        if (!visible) {
-          p.currents.forEach(c => c.remove());
-          livePulses.splice(i, 1);
-        }
+    for (let i = livePulses.length - 1; i >= 0; i--) {
+      const p = livePulses[i];
+      const dist = ((now - p.t0) / 1000) * PULSE_SPEED;
+      let visible = false;
+      for (const it of p.items) {
+        if (!it.c) continue;
+        if (!it.hit && dist >= it.c.len) { it.hit = true; arrive(it.n); }
+        if (it.c.at(dist)) visible = true;
+        else { it.c.remove(); it.c = null; }
       }
+      if (!visible) livePulses.splice(i, 1);
     }
 
     for (let i = linkPulses.length - 1; i >= 0; i--) {
       const lp = linkPulses[i];
-      const dist = ((performance.now() - lp.t0) / 1000) * LINK_SPEED;
+      const dist = ((now - lp.t0) / 1000) * LINK_SPEED;
       if (!lp.hit && dist >= lp.c.len) {
         lp.hit = true;
-        if (lp.r.path.isConnected) dropThrough(lp.r);
+        dropThrough(lp.r);
       }
       if (!lp.c.at(dist)) {
         lp.c.remove();
@@ -736,9 +608,9 @@
 
   // ---- Link pulses -------------------------------------------------
   // Hovering a link to another page (View Resume, a project card, or
-  // the off-page flag itself) sends one quick pulse from the trunk's
-  // split along that page's trace; it drops through the via with a
-  // flash and a ripple, as if the signal continued on the next page.
+  // the off-page flag itself) sends one quick pulse along that page's
+  // trace; it drops through the via with a flash and a ripple, as if
+  // the signal continued on the next page.
 
   const LINK_SPEED = 620; // px per second — snappier than the trunk pulses
   const linkPulses = [];
@@ -747,7 +619,7 @@
   function sendLinkPulse(key) {
     if (reduceMotion) return;
     const r = linkRoutes[key];
-    if (!r || !r.path.isConnected) return;
+    if (!r) return;
     const now = performance.now();
     if (now - (lastLinkPulse[key] || 0) < 700) return; // one per hover
     lastLinkPulse[key] = now;
@@ -755,31 +627,34 @@
   }
 
   function dropThrough(r) {
+    if (!r || !r.path.isConnected) return; // the wiring was rebuilt meanwhile
     restartAnim(r.group.querySelector('.trace-via--link'), 'is-hit');
     for (const delay of [0, 160]) {
-      const ring = svgEl('circle', { cx: r.x, cy: r.y, r: LINK_VIA_R, class: 'trace-ripple' });
-      ring.style.animationDelay = delay + 'ms';
-      ring.addEventListener('animationend', () => ring.remove(), { once: true });
-      pulseLayer.appendChild(ring);
+      const ripple = svgEl('circle', { cx: r.x, cy: r.y, r: LINK_VIA_R, class: 'trace-ripple' });
+      ripple.style.animationDelay = delay + 'ms';
+      ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
+      pulseLayer.appendChild(ripple);
     }
   }
 
   // ---- Rebuild wiring ----------------------------------------------
 
   function rebuildAll() {
-    if (window.innerWidth < 1300) { // matches CSS hide breakpoint
+    const geo = window.innerWidth < 1300 ? null : layout(); // matches CSS hide breakpoint
+    const sig = geo ? geo.fans.map(l => dOf(l.page)).join('') + geo.trunks.flat().join() : '';
+    if (sig === builtSig) return;
+    builtSig = sig;
+    // In-flight currents ride the old routes: drop them, and send a
+    // fresh pulse now rather than waiting out a full cycle.
+    livePulses.splice(0).forEach(p => p.items.forEach(it => it.c && it.c.remove()));
+    linkPulses.splice(0).forEach(lp => lp.c.remove());
+    nextAutoAt = 0;
+    if (geo) draw(geo);
+    else {
       netGroup.replaceChildren();
+      nets = [];
       linkRoutes = {};
-      return;
-    }
-    const secs = measureSections();
-    if (!secs) return;
-    trunkX = Math.max(20, Math.round(Math.min(...secs.map(s => s.contentLeft)) / 2));
-    const before = refPath.getAttribute('d');
-    const geo = updateSectionTrace(secs);
-    if (geo) {
-      buildNetwork(geo);
-      initPulseRoutes(refPath.getAttribute('d') !== before);
+      leadLen = 0;
     }
   }
 
@@ -807,8 +682,7 @@
   if (!reduceMotion) requestAnimationFrame(pulseTick);
 
   // The portrait is the circuit's power source — each click sends one
-  // more pulse down the wire, additive with whatever is already in flight.
-  const portraitFrame = document.querySelector('.profile-pic-frame');
+  // more pulse down the wires, additive with whatever is already in flight.
   if (portraitFrame && !reduceMotion) {
     portraitFrame.classList.add('pulse-clickable');
     portraitFrame.title = 'Send a pulse through the circuit';
@@ -816,11 +690,11 @@
   }
 
   // Real links to other pages send a pulse to their off-page via.
-  document.querySelectorAll('a[href="resume.html"]').forEach((a) => {
+  qa('a[href="resume.html"]').forEach((a) => {
     a.addEventListener('mouseenter', () => sendLinkPulse('resume'));
   });
   const CARD_LINKS = ['argus', 'qxq', 'homelab']; // carousel order
-  document.querySelectorAll('.wheel-card').forEach((card) => {
+  qa('.wheel-card').forEach((card) => {
     const key = CARD_LINKS[Number(card.dataset.index)];
     if (key) card.addEventListener('mouseenter', () => sendLinkPulse(key));
   });

@@ -33,7 +33,6 @@
      with --signal-500). --pcb-band-* sit on the inverted surfaces
      (Projects band, boot screen), so they are the other theme's set. */
   --pcb-trace: #e6d3bd;
-  --pcb-trace-2: #efe3d5;
   --pcb-via: #cfa57a;
   --pcb-band-trace: #5a4430;
   --pcb-band-via: #8a6440;
@@ -1336,19 +1335,12 @@ html.dark .progress-bar-fill::after {
 }
 
 /* ==============================================
-   SECTION-CONNECTING TRACE
-   A vertical trunk in the empty left-margin gutter
-   (never crosses real content) with branch stubs
-   reaching into the Skills, Experience, and Projects
-   section tags (U1 -> U2 -> U3), plus a lead from the
-   portrait's "+" terminal. Computed in JS since the
-   sections use different container widths. Solid
-   black on the light sections; the segment/branch
-   inside the dark Projects band is white instead (see
-   the split-path elements in the markup). A small
-   amber pulse rides the path continuously. Hidden
-   below 1300px — not enough true margin to sit in
-   without crowding real content.
+   BOARD TRACES (home page)
+   Bundles of copper traces from the portrait that
+   fan out into the margins and section gaps, with
+   leads to the U1/U2/U3 section tags. Geometry is
+   computed in JS (main.js, js/trace-fans.js) and
+   never crosses real content. Hidden below 1300px.
    ============================================== */
 .section-trace-svg {
   position: absolute;
@@ -1359,14 +1351,6 @@ html.dark .progress-bar-fill::after {
   pointer-events: none;
   overflow: visible;
 }
-
-.section-trace-path {
-  stroke-width: 4;
-  stroke-linejoin: round;
-}
-
-.section-trace-path--black { stroke: var(--pcb-trace); }
-.section-trace-path--white { stroke: var(--pcb-band-trace); }
 
 /* Square pads where the trace lands at each section tag; they flash
    copper when the current arrives. */
@@ -1502,22 +1486,59 @@ html.dark .progress-bar-fill::after {
   to   { background-position: 0% 0; }
 }
 
-/* Board furniture (generated in JS into #traceNetwork): branch
-   traces to other pages, the companion trace beside the trunk, vias,
-   small parts and silkscreen labels. "black" lines sit on the page
-   surface, "white" ones on the inverted Projects band. */
-.trace-net-line {
+/* Fan traces (js/trace-fans.js): thin copper lines that split off
+   one another and end in a dot or a ring; the leads into the U-tags
+   are a little heavier. "band" lines sit on the inverted Projects band. */
+.trace-line {
   fill: none;
-  stroke-width: 3;
+  stroke: var(--pcb-trace);
+  stroke-width: 1.9;
   stroke-linejoin: round;
+  stroke-linecap: round;
 }
-.trace-net-line--black { stroke: var(--pcb-trace); }
-.trace-net-line--white { stroke: var(--pcb-band-trace); }
+.trace-line--lead { stroke-width: 2.6; }
+.trace-line--band { stroke: var(--pcb-band-trace); }
 
-.pcb-bus {
+.trace-dot { fill: var(--pcb-via); }
+.trace-dot.is-hit { animation: dot-hit 1.1s ease-out; }
+@keyframes dot-hit {
+  0%, 25% { fill: var(--signal-400); filter: drop-shadow(0 0 5px var(--signal-400)); }
+  100%    { fill: var(--pcb-via); filter: none; }
+}
+
+.trace-ring { fill: var(--page-bg); stroke: var(--pcb-via); stroke-width: 1.6; }
+.trace-ring.is-hit { animation: ring-hit 1.1s ease-out; }
+@keyframes ring-hit {
+  0%, 25% { fill: var(--signal-400); stroke: var(--signal-500); filter: drop-shadow(0 0 5px var(--signal-400)); }
+  100%    { fill: var(--page-bg); stroke: var(--pcb-via); filter: none; }
+}
+
+/* Speckle: one path of zero-length round-capped segments (dots). */
+.board-speck {
   fill: none;
-  stroke: var(--pcb-trace-2);
-  stroke-width: 2.5;
+  stroke: var(--pcb-via);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  opacity: 0.35;
+}
+
+.trace-ground { fill: none; stroke: var(--pcb-trace); stroke-width: 2.2; stroke-linecap: round; }
+
+/* Glow around the portrait when a pulse leaves, fading as the ring refills. */
+.pulse-glow {
+  position: absolute;
+  inset: -70px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(227, 168, 104, 0.55) 0%, rgba(227, 168, 104, 0.18) 45%, rgba(227, 168, 104, 0) 70%);
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+.pulse-glow.is-firing { animation: pulse-glow 2.8s ease-out; }
+@keyframes pulse-glow {
+  0%   { opacity: 0; transform: scale(0.85); }
+  12%  { opacity: 1; transform: scale(1.05); }
+  100% { opacity: 0; transform: scale(1); }
 }
 
 .trace-via {
@@ -1529,16 +1550,6 @@ html.dark .progress-bar-fill::after {
 .trace-via--link {
   stroke: var(--copper);
   stroke-width: 3;
-}
-
-.pcb-smd  { fill: var(--pcb-via); }
-.pcb-part { fill: var(--stone-700); }
-
-.pcb-silk {
-  fill: var(--stone-400);
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 8px;
-  letter-spacing: 0.5px;
 }
 
 .trace-route { fill: none; stroke: none; }
@@ -1599,7 +1610,8 @@ html.dark .progress-bar-fill::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .trace-ripple, .trace-via.is-hit { animation: none; }
+  .trace-ripple, .trace-via.is-hit, .trace-dot.is-hit, .trace-ring.is-hit,
+  .pulse-glow.is-firing { animation: none; }
 }
 
 /* ==============================================
@@ -1679,7 +1691,6 @@ html.dark {
   --copper: var(--signal-500);
   --copper-band: var(--signal-600);
   --pcb-trace: #4a3826;
-  --pcb-trace-2: #2f251b;
   --pcb-via: #8a6440;
   --pcb-band-trace: #e6d3bd;
   --pcb-band-via: #cfa57a;
