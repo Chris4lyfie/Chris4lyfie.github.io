@@ -29,8 +29,14 @@
   --copper: var(--signal-600);
   --copper-band: var(--signal-500);
 
-  /* Bottom-layer traces: drawn faint, as if seen through the board. */
-  --trace-bottom: #cbcbd0;
+  /* Board traces: muted bare copper at rest (the current lights them
+     with --signal-500). --pcb-band-* sit on the inverted surfaces
+     (Projects band, boot screen), so they are the other theme's set. */
+  --pcb-trace: #e6d3bd;
+  --pcb-trace-2: #efe3d5;
+  --pcb-via: #cfa57a;
+  --pcb-band-trace: #5a4430;
+  --pcb-band-via: #8a6440;
 
   /* Page surface — flips with the theme (see html.dark below). All
      former hardcoded white backgrounds/text-on-dark use this token. */
@@ -91,23 +97,19 @@ html.booted .boot-screen { display: none; }
 
 .boot-trace {
   fill: none;
-  stroke: var(--stone-700);
-  stroke-width: 2;
+  stroke: var(--pcb-band-trace);
+  stroke-width: 3.5;
+  stroke-linejoin: round;
 }
 
 .boot-pad--dot {
-  fill: var(--stone-600);
+  fill: var(--pcb-band-via);
 }
 
 .boot-pad--ring {
   fill: var(--stone-950);
-  stroke: var(--stone-600);
-  stroke-width: 2;
-}
-
-.boot-pulse {
-  fill: var(--signal-500);
-  filter: drop-shadow(0 0 4px var(--signal-400)) drop-shadow(0 0 10px var(--signal-500));
+  stroke: var(--pcb-band-via);
+  stroke-width: 2.2;
 }
 
 .boot-log {
@@ -1280,33 +1282,41 @@ html.dark .progress-bar-fill::after {
 }
 
 .section-trace-path {
-  stroke-width: 2;
+  stroke-width: 4;
+  stroke-linejoin: round;
 }
 
-.section-trace-path--black {
-  stroke: var(--stone-950);
+.section-trace-path--black { stroke: var(--pcb-trace); }
+.section-trace-path--white { stroke: var(--pcb-band-trace); }
+
+/* Square pads where the trace lands at each section tag; they flash
+   copper when the current arrives. */
+.pcb-pad {
+  fill: var(--pcb-via);
+  transition: fill 0.4s ease;
+}
+.pcb-pad--band { fill: var(--pcb-band-via); }
+.pcb-pad.is-hit { animation: pad-hit 0.9s ease-out; }
+
+@keyframes pad-hit {
+  0%, 35% { fill: var(--signal-500); }
 }
 
-.section-trace-path--white {
-  stroke: var(--stone-50);
+/* Current (js/trace-current.js): the lit tail is plain copper with no
+   filter (a filter on a page-tall path is costly to repaint); only
+   the small head glows. */
+.trace-lit {
+  fill: none;
+  stroke: var(--signal-500);
+  stroke-width: 4;
+  stroke-linejoin: round;
 }
 
-.section-trace-dot--black {
-  fill: var(--stone-950);
-}
-
-.section-trace-dot--white {
-  fill: var(--stone-50);
-}
-
-.section-trace-pulse {
-  fill: var(--signal-500);
-  /* Amber glow so the pulse stays visible on both the white page and
-     the dark Projects band. */
-  filter: drop-shadow(0 0 4px var(--signal-400)) drop-shadow(0 0 10px var(--signal-500));
-  /* Hidden until the JS pulse driver places it; fades where its route ends. */
-  opacity: 0;
-  transition: opacity 0.25s ease;
+.trace-head {
+  fill: #fff1de;
+  stroke: var(--signal-500);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 3px var(--signal-400));
 }
 
 /* The portrait doubles as the circuit's power source — clicking it
@@ -1386,80 +1396,44 @@ html.dark .progress-bar-fill::after {
   to   { background-position: 0% 0; }
 }
 
-/* Decorative trace network (generated in JS into #traceNetwork):
-   parallel line bundles with 45-degree jogs, ending in filled
-   via-dots or hollow pads. "black" variants sit on the light
-   sections; "white" variants inside the dark Projects band. */
+/* Board furniture (generated in JS into #traceNetwork): branch
+   traces to other pages, the companion trace beside the trunk, vias,
+   small parts and silkscreen labels. "black" lines sit on the page
+   surface, "white" ones on the inverted Projects band. */
 .trace-net-line {
   fill: none;
-  stroke-width: 2;
+  stroke-width: 3;
+  stroke-linejoin: round;
 }
+.trace-net-line--black { stroke: var(--pcb-trace); }
+.trace-net-line--white { stroke: var(--pcb-band-trace); }
 
-.trace-net-line--black {
-  stroke: var(--stone-950);
-}
-
-.trace-net-line--white {
-  stroke: var(--stone-50);
-}
-
-.trace-net-pad--filled-black {
-  fill: var(--stone-950);
-}
-
-.trace-net-pad--filled-white {
-  fill: var(--stone-50);
-}
-
-.trace-net-pad--hollow-black {
-  fill: var(--page-bg); /* matches .main-content background */
-  stroke: var(--stone-950);
-  stroke-width: 2;
-}
-
-.trace-net-pad--hollow-white {
-  fill: var(--stone-950); /* matches the dark Projects band */
-  stroke: var(--stone-50);
-  stroke-width: 2;
-}
-
-/* Copper pass: pads (dots and rings) are always copper. Lines stay ink
-   on light surfaces and turn copper on dark ones, like bare copper on
-   a dark solder mask. Light mode: that's the Projects band. Dark mode:
-   the page itself (the band flips light). */
-.section-trace-dot--black,
-.trace-net-pad--filled-black { fill: var(--copper); }
-.trace-net-pad--hollow-black { stroke: var(--copper); }
-
-.section-trace-dot--white,
-.trace-net-pad--filled-white { fill: var(--copper-band); }
-.trace-net-pad--hollow-white { stroke: var(--copper-band); }
-
-.section-trace-path--white,
-.trace-net-line--white { stroke: var(--copper-band); }
-
-html.dark .section-trace-path--black,
-html.dark .trace-net-line--black { stroke: var(--copper); }
-
-html.dark .section-trace-path--white,
-html.dark .trace-net-line--white { stroke: var(--stone-50); }
-
-/* Two-layer wiring (v7). Bottom-layer traces are faint and are drawn
-   first, so they pass under the trunk and every top-layer trace.
-   Vias (copper ring, open center) mark where a trace changes layers. */
-.trace-net-line--bottom {
+.pcb-bus {
   fill: none;
-  stroke: var(--trace-bottom);
-  stroke-width: 2;
+  stroke: var(--pcb-trace-2);
+  stroke-width: 2.5;
 }
 
 .trace-via {
   fill: var(--page-bg);
-  stroke: var(--copper);
+  stroke: var(--pcb-via);
   stroke-width: 2.2;
 }
 
-.trace-via--link { stroke-width: 3; }
+.trace-via--link {
+  stroke: var(--copper);
+  stroke-width: 3;
+}
+
+.pcb-smd  { fill: var(--pcb-via); }
+.pcb-part { fill: var(--stone-700); }
+
+.pcb-silk {
+  fill: var(--stone-400);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8px;
+  letter-spacing: 0.5px;
+}
 
 .trace-route { fill: none; stroke: none; }
 
@@ -1598,7 +1572,11 @@ html.dark {
   --stone-50:  #171717;
   --copper: var(--signal-500);
   --copper-band: var(--signal-600);
-  --trace-bottom: #5c3d1f;
+  --pcb-trace: #4a3826;
+  --pcb-trace-2: #2f251b;
+  --pcb-via: #8a6440;
+  --pcb-band-trace: #e6d3bd;
+  --pcb-band-via: #cfa57a;
 }
 
 /* Added for the duration of a toggle so the theme swap eases across
@@ -1614,12 +1592,6 @@ html.theme-fade *::after {
 
 @media (max-width: 1300px) {
   .section-trace-svg {
-    display: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .section-trace-pulse {
     display: none;
   }
 }

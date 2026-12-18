@@ -150,32 +150,21 @@
     <div class="portfolio-sections" id="portfolioSections">
 
       <!-- PCB trace layer (all geometry computed in JS — see the
-           "PCB TRACE LAYER" block in main.js):
-           - #traceNetwork: decorative trace clusters in the left
-             margin gutter, Y-merging into the trunk at 45 degrees,
-             with filled/hollow via pads.
-           - The connecting trace: a vertical trunk in the left
-             margin gutter (never crosses real content) with branch
-             stubs into the U1/U2/U3 section tags, plus a lead from
-             the portrait's "+" terminal. Solid black on the light
-             sections; the portion inside the dark Projects band is
-             a separate white-colored path, split at the section
-             boundary. A native SVG animateMotion pulse rides an
-             invisible reference path down the trunk. -->
+           "PCB TRACE LAYER" block in main.js): the connecting trace
+           from the portrait's "+" terminal down a trunk in the left
+           gutter into the U1/U2/U3 tags (square pads), split at the
+           dark Projects band so each part takes its own color, plus
+           #traceNetwork (companion trace, parts, silkscreen, links to
+           other pages) drawn above it. The invisible routes are what
+           the current (js/trace-current.js) rides: the full run to U3
+           plus two routes that peel off at the U1/U2 splits. -->
       <svg class="section-trace-svg" id="sectionTraceSvg" aria-hidden="true">
-        <g id="traceNetwork"></g>
         <path id="sectionTraceBlack" class="section-trace-path section-trace-path--black" fill="none"/>
         <path id="sectionTraceWhite" class="section-trace-path section-trace-path--white" fill="none"/>
-
-        <circle id="sectionTraceDotU1" class="section-trace-dot section-trace-dot--black" r="3"/>
-        <circle id="sectionTraceDotU2" class="section-trace-dot section-trace-dot--black" r="3"/>
-        <circle id="sectionTraceDotU3" class="section-trace-dot section-trace-dot--white" r="3"/>
-
-        <!-- Invisible pulse routes (d set in JS): the full run to U3,
-             plus two routes that peel off at the U1/U2 forks. The
-             pulse driver in main.js spawns circles into the layer
-             below — one trio per in-flight pulse, so clicking the
-             portrait stacks pulses instead of resetting. -->
+        <g id="traceNetwork"></g>
+        <rect id="sectionTracePadU1" class="pcb-pad"/>
+        <rect id="sectionTracePadU2" class="pcb-pad"/>
+        <rect id="sectionTracePadU3" class="pcb-pad pcb-pad--band"/>
         <path id="sectionTracePath" fill="none" stroke="none"/>
         <path id="sectionTracePathU1" fill="none" stroke="none"/>
         <path id="sectionTracePathU2" fill="none" stroke="none"/>
@@ -672,6 +661,7 @@ Next, I want to keep building where hardware and software meet: infrastructure, 
 
   </main>
 
+  <script src="js/trace-current.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>
